@@ -18,6 +18,28 @@ navigateur web.
   entrées, sorties, expandeurs et réseau, sans toucher au code.
 - **Visualisation en direct** des variables et des étapes depuis l'éditeur.
 
+## Structure du dépôt
+
+| Dossier | Contenu |
+|---|---|
+| [firmware/](firmware/) | Moteur de l'automate et pilotes (PlatformIO) |
+| [profils-cartes/](profils-cartes/) | Un profil par carte |
+| [editeur-web/](editeur-web/) | Éditeur ladder et Grafcet |
+| [tests/](tests/) | Tests sur PC |
+| [docs/](docs/) | Décisions d'architecture et formats |
+
+## Compiler
+
+Avec [PlatformIO](https://platformio.org/) :
+
+```sh
+cd firmware
+pio run          # compiler pour ESP32-S3
+pio test -e pc   # tests sur PC
+```
+
+Détails dans [firmware/](firmware/).
+
 ## Cartes visées
 
 | Carte | État |

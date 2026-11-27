@@ -1,0 +1,9 @@
+# Fichiers fabriqués
+.pio/
+build/
+__pycache__/
+*.pyc
+
+# Éditeur
+.vscode/.browse*
+.vscode/ipch
