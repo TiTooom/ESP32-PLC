@@ -1,9 +1,9 @@
-# Fichiers fabriqués
+# Generated files
 .pio/
 build/
 __pycache__/
 *.pyc
 
-# Éditeur
+# Editor
 .vscode/.browse*
 .vscode/ipch

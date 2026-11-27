@@ -1,22 +1,22 @@
 # firmware
 
-Moteur de l'automate et pilotes (projet PlatformIO). Le moteur reste à écrire :
-`src/main.cpp` est un point d'entrée vide.
+PLC engine and drivers (PlatformIO project). The engine is not written yet:
+`src/main.cpp` is an empty entry point.
 
-Plateforme figée : pioarduino 55.03.311 (Arduino-ESP32 3.3.11).
+Pinned platform: pioarduino 55.03.311 (Arduino-ESP32 3.3.11).
 
-| Environnement | Cible |
+| Environment | Target |
 |---|---|
-| `esp32s3` (par défaut) | ESP32-S3-DevKitC-1 N16R8, console sur le port USB « UART » |
-| `esp32s3_usb` | ESP32-S3 N16R8, console sur l'USB natif |
-| `pc` | Tests sur PC, sans carte (g++ requis) |
+| `esp32s3` (default) | ESP32-S3-DevKitC-1 N16R8, console on the "UART" USB port |
+| `esp32s3_usb` | ESP32-S3 N16R8, console on the native USB port |
+| `native` | Host tests, no board needed (requires g++) |
 
-Depuis ce dossier :
+From this folder:
 
 ```sh
-pio run                       # compiler
-pio run -e esp32s3 -t upload  # envoyer sur la carte (non essayé)
-pio test -e pc                # lancer les tests sur PC
+pio run                       # build
+pio run -e esp32s3 -t upload  # flash the board (not tried yet)
+pio test -e native            # run host tests
 ```
 
-Dans VS Code, ouvrir ce dossier pour que l'extension PlatformIO le détecte.
+In VS Code, open this folder so the PlatformIO extension detects the project.

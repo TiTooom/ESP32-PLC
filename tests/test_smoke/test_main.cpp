@@ -1,10 +1,10 @@
-// Vérifie que la chaîne de test sur PC fonctionne.
+// Checks that the host test toolchain works.
 #include <unity.h>
 
 void setUp() {}
 void tearDown() {}
 
-static void test_chaine_de_test()
+static void test_toolchain()
 {
     TEST_ASSERT_EQUAL_INT(4, 2 + 2);
 }
@@ -12,6 +12,6 @@ static void test_chaine_de_test()
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_chaine_de_test);
+    RUN_TEST(test_toolchain);
     return UNITY_END();
 }

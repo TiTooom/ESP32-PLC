@@ -1,10 +1,10 @@
 # tests
 
-Tests exécutés sur PC, sans carte (framework Unity). Un dossier `test_*` par suite.
+Tests run on the host, without a board (Unity framework). One `test_*` folder per suite.
 
 ```sh
 cd firmware
-pio test -e pc
+pio test -e native
 ```
 
-Pour l'instant : un seul test, qui vérifie la chaîne de test.
+For now: a single test that checks the toolchain.

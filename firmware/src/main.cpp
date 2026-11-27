@@ -1,4 +1,4 @@
-// ESP32 PLC : point d'entrée du firmware. Le moteur reste à écrire.
+// ESP32 PLC firmware entry point.
 #include <Arduino.h>
 
 void setup()
