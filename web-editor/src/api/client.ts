@@ -1,5 +1,7 @@
 // The web API of the board (docs/api.md), as the page uses it. Nothing here throws: each
 // call gives a value, or the code of what went wrong. Answers are checked before use.
+import { isCatalog } from "../compiler/catalog.ts";
+import type { BlockType } from "../compiler/catalog.ts";
 
 export type Fetcher = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -82,6 +84,10 @@ const readBoard: Reader<BoardInfo> = ({ id, name, verified, inputs, outputs }) =
     ? { id, name, verified, inputs, outputs }
     : undefined;
 
+// The standard blocks; components of the board are not used yet.
+const readCatalog: Reader<BlockType[]> = ({ blocks }) =>
+  isCatalog(blocks) ? blocks : undefined;
+
 const readStatus: Reader<Status> = ({ state, fault, program, scan, inputs, outputs, network }) => {
   if (!oneOf(state, ["STARTING", "STOP", "RUN", "FAULT"] as const)) return undefined;
   if (!isFields(fault) || !isFields(program) || !isFields(scan) || !isFields(network)) {
@@ -147,6 +153,10 @@ export class Client {
 
   board(): Promise<Result<BoardInfo>> {
     return this.call("GET", "/api/board", readBoard);
+  }
+
+  catalog(): Promise<Result<BlockType[]>> {
+    return this.call("GET", "/api/catalog", readCatalog);
   }
 
   // Does not keep the session alive: it ends after 30 minutes without another request.

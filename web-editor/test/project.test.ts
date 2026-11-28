@@ -153,7 +153,6 @@ test("the elements of a network", () => {
   refused("badShape", (p) => (logic(p).items[0].branches = [logic(p).items[0].branches[0]]));
   refused("badShape", (p) => (logic(p).items[1].negated = "yes"));
   accepted((p) => (p.programs[0].networks[0].logic = { kind: "series", items: [] }));
-  accepted((p) => (logic(p).items[0].branches[0] = { kind: "series", items: [] }));
   accepted((p) =>
     logic(p).items.push({ kind: "compare", op: ">=", left: "Elapsed", right: 1000 }),
   );
@@ -276,6 +275,11 @@ test("a list with a hole is refused", () => {
     (p) => (p.variables.length = 1e9),
   ];
   for (const change of holes) refused("badShape", change);
+});
+
+// It would let the power through whatever the other branches say.
+test("an empty branch of a parallel is refused", () => {
+  refused("emptyBranch", (p) => (logic(p).items[0].branches[1] = { kind: "series", items: [] }));
 });
 
 // Whatever comes from the board or a file is judged, never thrown on.

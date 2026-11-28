@@ -108,7 +108,7 @@ A network is a tree of series and parallel elements: no other wiring can be writ
 | `compare` | `op` (`=`, `<>`, `<`, `<=`, `>`, `>=`), `left`, `right` | passes while the comparison holds |
 | `block` | `type`, `name`, `pins` | given to the first boolean input of the block, taken from its first boolean output |
 | `series` | `items` | through each item in turn; with no item, a wire |
-| `parallel` | `branches` (two at least) | through any branch |
+| `parallel` | `branches` (two at least, none of them empty) | through any branch |
 
 Elements nest 32 levels at most; a project holds 4000 elements and coils at most.
 
@@ -210,6 +210,7 @@ The check and the compiler give a list, 100 errors at most, each with a code, th
 | `badElement` | unknown element, coil or comparison |
 | `badOperand` | |
 | `unknownName` | no variable nor instance of that name |
+| `emptyBranch` | a branch of a parallel is a wire: it would always pass the power |
 | `notBoolean` | a boolean is needed |
 | `notWritable` | an input or a pin cannot be written by a coil |
 | `noSuchPoint` | the board has no such input or output (compiler) |

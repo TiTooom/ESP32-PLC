@@ -31,6 +31,7 @@ export type ErrorCode =
   | "badAccess"
   | "badLanguage"
   | "badElement"
+  | "emptyBranch"
   | "badOperand"
   | "unknownName"
   | "notBoolean"
@@ -69,6 +70,24 @@ const kAccess: readonly unknown[] = ["internal", "read", "readwrite"];
 const kMaxInt32 = 2147483647;
 const kMaxReal = 3.4028234663852886e38;
 
+// What makes a project impossible to show and to change. Any other error is one of a
+// program being written: a name not declared yet, an operand left empty.
+const kShape: ReadonlySet<ErrorCode> = new Set([
+  "badFormat",
+  "badShape",
+  "unknownKey",
+  "tooMany",
+  "tooDeep",
+  "badName",
+  "badType",
+  "badAddress",
+  "badInitial",
+  "badRetain",
+  "badAccess",
+  "badLanguage",
+  "badElement",
+]);
+
 // What a name of the project stands for. Names are kept in lower case.
 interface Declared {
   type?: VariableType; // of a variable; a block instance has none
@@ -83,8 +102,15 @@ class Check {
   private elements = 0;
   private networks = 0;
   private readonly instances = new Set<string>();
+  private readonly shapeOnly: boolean;
+
+  constructor(shapeOnly = false) {
+    this.shapeOnly = shapeOnly;
+  }
 
   fail(code: ErrorCode, at: string, detail?: string): void {
+    // The others must not fill the list.
+    if (this.shapeOnly && !kShape.has(code)) return;
     if (this.errors.length >= kMaxErrors) return;
     const error: ProjectError = { code, at };
     if (this.program !== undefined) error.program = this.program;
@@ -316,9 +342,13 @@ class Check {
         if (Array.isArray(element.branches) && branches.length < 2) {
           this.fail("badShape", `${at}.branches`);
         }
-        branches.forEach((branch, i) =>
-          this.element(branch, `${at}.branches[${i}]`, depth + 1),
-        );
+        branches.forEach((branch, i) => {
+          const { kind: held, items } = (branch ?? {}) as Record_;
+          if (held === "series" && Array.isArray(items) && items.length === 0) {
+            this.fail("emptyBranch", `${at}.branches[${i}]`);
+          }
+          this.element(branch, `${at}.branches[${i}]`, depth + 1);
+        });
       }
     }
   }
@@ -375,17 +405,22 @@ class Check {
     return found;
   }
 
+  // A value that no operand can be.
+  private wrongOperand(at: string): void {
+    this.fail(this.shapeOnly ? "badShape" : "badOperand", at);
+  }
+
   private operand(value: unknown, at: string): void {
     if (typeof value === "string") this.named(value, at);
     else if (typeof value !== "boolean" && !(typeof value === "number" && Number.isFinite(value))) {
-      this.fail("badOperand", at);
+      this.wrongOperand(at);
     }
   }
 
   // An operand read as a boolean. The type of a pin is known to the compiler only.
   private boolean(value: unknown, at: string): void {
     if (typeof value !== "string") {
-      this.fail("badOperand", at);
+      this.wrongOperand(at);
       return;
     }
     const found = this.named(value, at);
@@ -405,7 +440,7 @@ class Check {
     if (coil.when !== undefined) this.element(coil.when, `${at}.when`, 1);
     const target = coil.target;
     if (typeof target !== "string") {
-      this.fail("badOperand", `${at}.target`);
+      this.wrongOperand(`${at}.target`);
       return;
     }
     const found = this.named(target, `${at}.target`);
@@ -442,6 +477,14 @@ export function checkProject(value: unknown): CheckResult {
   check.root(value);
   const errors = check.errors;
   return { project: errors.length === 0 ? (value as Project) : null, errors };
+}
+
+// The errors that keep an editor from holding a value as a project. None for a project
+// still being written.
+export function checkShape(value: unknown): ProjectError[] {
+  const check = new Check(true);
+  check.root(value);
+  return check.errors;
 }
 
 export function parseProject(text: string): CheckResult {

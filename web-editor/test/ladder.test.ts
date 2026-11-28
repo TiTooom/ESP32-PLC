@@ -247,11 +247,15 @@ describe("on the engine", { skip: compilerFound ? false : "no C++ compiler found
     };
     const names = ["i0", "i1", "i2", "i3", "m0", "m1", "q0", "q1"];
     const writable = names.slice(4);
-    const tree = (depth: number): Element => {
+    // branch: an element of a parallel, which may not be an empty wire.
+    const tree = (depth: number, branch = false): Element => {
       const choice = depth >= 5 ? 0 : below(4);
       if (choice <= 1) return contact(names[below(names.length)]!, below(2) === 1);
-      const children = Array.from({ length: 2 + below(2) }, () => tree(depth + 1));
-      return choice === 2 ? series(...(below(10) === 0 ? [] : children)) : parallel(...children);
+      const children = Array.from({ length: 2 + below(2) }, () =>
+        tree(depth + 1, choice === 3),
+      );
+      if (choice === 3) return parallel(...children);
+      return series(...(!branch && below(10) === 0 ? [] : children));
     };
     const power = (element: Element, values: Map<string, boolean>): boolean => {
       switch (element.kind) {

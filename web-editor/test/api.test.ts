@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { checkPassword, Client } from "../src/api/client.ts";
+import { kStandardBlocks } from "../src/compiler/catalog.ts";
 import type { Fetcher, Result, TokenStore } from "../src/api/client.ts";
 import { compilerFound, startBoard } from "./board.ts";
 import type { Board } from "./board.ts";
@@ -82,6 +83,7 @@ describe("client and board", { skip: !compilerFound && "g++ not found" }, () => 
       inputs: ["DI1", "DI2"],
       outputs: ["RO1", "RO2"],
     });
+    assert.deepEqual(value(await client.catalog()), kStandardBlocks);
     const status = value(await client.status());
     assert.equal(status.state, "STOP");
     assert.equal(status.program.present, false);
@@ -199,10 +201,11 @@ describe("client and a bad network", () => {
       assert.equal(error(await client.login(kPassword)), "badAnswer", String(token));
       assert.equal(tokens.token, null);
     }
-    for (const body of ["{}", '{"state":"RUN"}']) {
+    for (const body of ["{}", '{"state":"RUN"}', '{"blocks":[null]}', '{"blocks":3}']) {
       const client = new Client(answering(200, body), memory("a".repeat(32)));
       assert.equal(error(await client.status()), "badAnswer", body);
       assert.equal(error(await client.board()), "badAnswer", body);
+      assert.equal(error(await client.catalog()), "badAnswer", body);
     }
   });
 

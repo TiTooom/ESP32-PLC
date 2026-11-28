@@ -1,5 +1,6 @@
 // Which screen the page shows, and what moves from one to another. No drawing here.
 import { checkPassword } from "../api/client.ts";
+import type { BlockType } from "../compiler/catalog.ts";
 import type { BoardInfo, Client, Result, Session, Status } from "../api/client.ts";
 import type { TextKey } from "./text.ts";
 
@@ -16,7 +17,13 @@ export type Screen =
   | { name: "unreachable"; cause: "unreachable" | "badAnswer" }
   | { name: "create" | "login"; notice: Notice | null }
   // stale: the latest status could not be read, the one shown is old.
-  | { name: "home"; board: BoardInfo; status: Status | null; stale: boolean };
+  | ({ name: "home"; status: Status | null; stale: boolean } & Station);
+
+// What the page knows of the board once logged in.
+interface Station {
+  board: BoardInfo;
+  catalog: BlockType[];
+}
 
 const kApiVersion = 1;
 
@@ -114,7 +121,7 @@ export class Flow {
       const screen = this.screen;
       if (screen.name === "home") {
         const result = await this.client.status();
-        if (turn === this.turn) this.follow(screen.board, screen.status, result);
+        if (turn === this.turn) this.follow(screen, screen.status, result);
       } else if (screen.name === "unreachable") {
         await this.act(() => this.enter());
       } else if (screen.name !== "loading" && screen.name !== "refused") {
@@ -155,23 +162,28 @@ export class Flow {
 
   private async home(): Promise<void> {
     const board = await this.client.board();
-    if (!board.ok) {
-      return this.show(
-        board.error === "not_logged_in" ? form("login", "sessionEnded") : lost(board.error),
-      );
-    }
-    this.follow(board.value, null, await this.client.status());
+    if (!board.ok) return this.leave(board.error);
+    const catalog = await this.client.catalog();
+    if (!catalog.ok) return this.leave(catalog.error);
+    const station = { board: board.value, catalog: catalog.value };
+    this.follow(station, null, await this.client.status());
   }
 
-  private follow(board: BoardInfo, former: Status | null, result: Result<Status>): void {
+  // When what the home screen needs cannot be read.
+  private leave(error: string): void {
+    this.show(error === "not_logged_in" ? form("login", "sessionEnded") : lost(error));
+  }
+
+  private follow(station: Station, former: Status | null, result: Result<Status>): void {
+    const { board, catalog } = station;
     if (result.ok) {
-      this.show({ name: "home", board, status: result.value, stale: false });
+      this.show({ name: "home", board, catalog, status: result.value, stale: false });
     } else if (result.error === "not_logged_in") {
       this.show(form("login", "sessionEnded"));
     } else if (result.error === "forbidden") {
       this.show({ name: "refused" });
     } else {
-      this.show({ name: "home", board, status: former, stale: true });
+      this.show({ name: "home", board, catalog, status: former, stale: true });
     }
   }
 

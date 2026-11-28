@@ -1,4 +1,6 @@
 // Draws the screens. Every text goes in as text, never as markup: some come from the board.
+import type { BoardInfo } from "../api/client.ts";
+import type { BlockType } from "../compiler/catalog.ts";
 import type { Screen } from "./flow.ts";
 import { text } from "./text.ts";
 import type { Language, TextKey } from "./text.ts";
@@ -11,6 +13,13 @@ export interface Actions {
   reload(): void;
   switchLanguage(): void;
 }
+
+// Gives the ladder editor of a board, drawn in a language.
+export type ProgramEditor = (
+  board: BoardInfo,
+  catalog: BlockType[],
+  language: Language,
+) => HTMLElement;
 
 type Words = (key: TextKey, values?: Record<string, string | number>) => string;
 // Brings a drawn screen up to date without drawing it again: fields keep their content.
@@ -91,7 +100,16 @@ function passwordForm(
   };
 }
 
-function home(say: Words, actions: Actions, section: HTMLElement): Update {
+function home(
+  say: Words,
+  actions: Actions,
+  section: HTMLElement,
+  editorOf: (board: BoardInfo, catalog: BlockType[]) => HTMLElement,
+): Update {
+  // A card about the board, then the editor.
+  section.className = "home";
+  const card = element("div", "", { class: "card" });
+  const place = element("div");
   const title = element("h2");
   const list = element("dl");
   const row = (key: TextKey) => {
@@ -111,7 +129,8 @@ function home(say: Words, actions: Actions, section: HTMLElement): Update {
   const factory = warning();
   const unverified = warning();
   const leave = button(say("logOut"), actions.logOut);
-  section.append(title, stale, list, factory, unverified, element("p", say("noEditor")), leave);
+  card.append(title, stale, list, factory, unverified, leave);
+  section.append(card, place);
 
   return (screen, busy) => {
     if (screen.name !== "home") return;
@@ -125,16 +144,24 @@ function home(say: Words, actions: Actions, section: HTMLElement): Update {
     write(factory, status?.network.factoryHotspotPassword ? say("factoryPassword") : "");
     write(unverified, board.verified ? "" : say("notVerified"));
     leave.disabled = busy;
+    const editor = editorOf(board, screen.catalog);
+    if (place.firstChild !== editor) place.replaceChildren(editor);
   };
 }
 
-function draw(say: Words, screen: Screen, actions: Actions, section: HTMLElement): Update {
+function draw(
+  say: Words,
+  screen: Screen,
+  actions: Actions,
+  section: HTMLElement,
+  program: (board: BoardInfo, catalog: BlockType[]) => HTMLElement,
+): Update {
   switch (screen.name) {
     case "create":
     case "login":
       return passwordForm(say, screen.name, actions, section);
     case "home":
-      return home(say, actions, section);
+      return home(say, actions, section, program);
     case "damaged":
       section.append(element("h2", say("damagedTitle")), element("p", say("damagedHelp")));
       return () => {};
@@ -164,6 +191,7 @@ function draw(say: Words, screen: Screen, actions: Actions, section: HTMLElement
 export function createView(
   root: HTMLElement,
   actions: Actions,
+  program: ProgramEditor,
 ): (screen: Screen, busy: boolean, language: Language) => void {
   const header = element("header");
   const other = button("", actions.switchLanguage);
@@ -183,7 +211,9 @@ export function createView(
           ? [...main.querySelectorAll("input")].map((input) => [input.name, input.value] as const)
           : [];
       const section = element("section");
-      const update = draw(say, screen, actions, section);
+      const update = draw(say, screen, actions, section, (board, catalog) =>
+        program(board, catalog, language),
+      );
       main.replaceChildren(section);
       for (const [name, value] of typed) {
         const input = section.querySelector<HTMLInputElement>(`input[name="${name}"]`);

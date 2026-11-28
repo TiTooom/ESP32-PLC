@@ -1,7 +1,8 @@
 # ADR-0009: web editor
 
 **Date**: 2026-11-28
-**Status**: accepted. Written: the project model and its check.
+**Status**: accepted. Written: the project model, the compiler, the page and the editor
+on a grid. Not yet: drag and drop.
 
 ## Context
 The editor is a page served by the board: it works without the Internet, fits in 500 KB

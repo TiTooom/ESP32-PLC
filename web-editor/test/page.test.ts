@@ -82,7 +82,7 @@ describe("page in a browser", { skip: missing }, () => {
     await heading("Board on the PC");
     await shows("Stopped");
     await shows("factory password");
-    assert.equal(await tab.read('document.querySelectorAll("input").length'), 0);
+    assert.equal(await tab.read('document.querySelectorAll("input[type=password]").length'), 0);
     assert.equal(await tab.read("localStorage.getItem('plc.token')"), null);
     assert.match(await tab.read("sessionStorage.getItem('plc.token')"), /^[0-9a-f]{32}$/);
   });

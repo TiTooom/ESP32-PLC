@@ -31,6 +31,12 @@ export interface Tab {
   read<T>(expression: string): Promise<T>;
   // Until the expression is true.
   until(expression: string): Promise<void>;
+  // Presses the mouse in the middle of an element, which must be what shows there.
+  click(selector: string): Promise<void>;
+  // Types into the element that has the focus.
+  type(words: string): Promise<void>;
+  // "Tab", "Enter", "Delete", or a letter with the Control key.
+  key(name: string, control?: boolean, shift?: boolean): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -147,6 +153,42 @@ export async function startBrowser(language = "en-US"): Promise<Tab> {
       }
       const shown = await read("document.body?.innerText").catch(() => "");
       throw new Error(`never true: ${expression}\n${shown}\n${last ?? ""}`);
+    },
+    async click(selector) {
+      const { x, y } = await read<{ x: number; y: number }>(`(() => {
+        const element = document.querySelector(${JSON.stringify(selector)});
+        if (element === null) throw new Error("no element ${selector.replace(/["`\\]/g, " ")}");
+        element.scrollIntoView({ block: "center", inline: "center" });
+        const box = element.getBoundingClientRect();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        if (!element.contains(document.elementFromPoint(x, y))) {
+          throw new Error("covered ${selector.replace(/["`\\]/g, " ")}");
+        }
+        return { x, y };
+      })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      }
+    },
+    async type(words) {
+      await send("Input.insertText", { text: words });
+    },
+    async key(name, control = false, shift = false) {
+      const codes: Record<string, number> = { Tab: 9, Enter: 13, Delete: 46 };
+      const event = {
+        key: name,
+        windowsVirtualKeyCode: codes[name] ?? name.toUpperCase().charCodeAt(0),
+        modifiers: (control ? 2 : 0) + (shift ? 8 : 0),
+      };
+      // The character of Enter is what makes a field take its content.
+      const text = name === "Enter" ? { text: "\r" } : {};
+      await send("Input.dispatchKeyEvent", {
+        type: name === "Enter" ? "keyDown" : "rawKeyDown",
+        ...event,
+        ...text,
+      });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
     },
     async close() {
       await send("Browser.close").catch(() => {});

@@ -1,7 +1,7 @@
 // The texts of the page, in both languages.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { kLanguages, kTexts, pickLanguage, text } from "../src/ui/text.ts";
+import { errorText, kErrorTexts, kLanguages, kTexts, pickLanguage, text } from "../src/ui/text.ts";
 
 test("every text exists in each language, with the same places to fill", () => {
   const keys = Object.keys(kTexts.en).sort();
@@ -16,6 +16,15 @@ test("every text exists in each language, with the same places to fill", () => {
         `${language}.${key}`,
       );
     }
+  }
+});
+
+test("every error has a text in each language", () => {
+  const codes = Object.keys(kErrorTexts.en).sort();
+  assert.ok(codes.includes("tooDeep") && codes.includes("badCatalog"));
+  for (const language of kLanguages) {
+    assert.deepEqual(Object.keys(kErrorTexts[language]).sort(), codes, language);
+    for (const code of codes) assert.notEqual(errorText(language, code as any).trim(), "");
   }
 });
 

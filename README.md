@@ -282,8 +282,9 @@ python firmware/scripts/board_profile.py
    Ethernet and Wi-Fi station to be tried.
 4. Web ladder editor and live view. In progress: the
    [project format](docs/project-format.md), its check and its compiler, tested on the
-   engine; the page served by the board, with the first password and the login, tried on
-   a PC. No ladder editor yet.
+   engine; the page served by the board, with the first password and the login; the
+   ladder editor. All tried on a PC. Sending the program to the board and the live view
+   are not written yet.
 5. GRAFCET editor.
 6. Code blocks.
 7. Network protocols: OPC UA, Modbus, TCP text client.

@@ -51,6 +51,18 @@ A login opens a session, named by a random token of 32 hexadecimal characters.
   goes to whatever answers at the same address, until the page is told it is no session
   there. Part of trusting the network.
 
+The program being written in the editor is kept by the browser (`localStorage`). It
+stays after a logout, and whoever uses that browser can read it there. Two tabs of the
+editor write over one another: the last change wins.
+
+It is kept for the **address** of the page and the identifier of the **board profile**,
+not for one board:
+
+- reached at another address (access point, then plant network), a board shows another
+  program, or an empty one;
+- two boards of the same profile reached at the same address, as through their access
+  points, show the same program.
+
 ## Wrong passwords
 
 Counted for each machine (its IPv4 address) and for each network (the access point and

@@ -74,6 +74,7 @@ describe("screens", { skip: !compilerFound && "g++ not found" }, () => {
     await flow.create(kPassword, kPassword);
     const home = is(flow, "home");
     assert.equal(home.board.name, "Board on the PC");
+    assert.equal(home.catalog.length, 9);
     assert.equal(home.status?.state, "STOP");
     assert.equal(home.stale, false);
     assert.equal(flow.busy, false);
