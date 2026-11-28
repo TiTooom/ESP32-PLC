@@ -4,6 +4,9 @@ build/
 __pycache__/
 *.pyc
 
+# Local PlatformIO settings
+platformio_local.ini
+
 # Editor
 .vscode/.browse*
 .vscode/ipch

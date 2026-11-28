@@ -1,4 +1,4 @@
 # docs
 
 - [Architecture decisions](adr/)
-- Program format (editor and engine): to be written.
+- [Program format](program-format.md): the contract between editor and engine.

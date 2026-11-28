@@ -5,6 +5,59 @@ Tests run on the host, without a board (Unity framework). One `test_*` folder pe
 ```sh
 cd firmware
 pio test -e native
+pio test -e native -f test_program_fuzz -v   # one suite, with its output
 ```
 
-For now: a single test that checks the toolchain.
+| Suite | Checks |
+|---|---|
+| `test_smoke` | the toolchain |
+| `test_crc32` | CRC-32 values and chaining |
+| `test_block_registry` | registration limits |
+| `test_program_header` | header, CRC, sizes, truncation, count limits |
+| `test_program_sections` | blocks, components, strings, data, symbols |
+| `test_program_code` | instructions, operands, jumps, reachability, stack depth |
+| `test_program_access` | reading a loaded program, symbol order, changed buffers |
+| `test_program_timing` | worst-case cycles of a program |
+| `test_memory` | `Memory::reset` |
+| `test_vm_integer` | data movement, logic, integers, jumps |
+| `test_vm_real` | REAL operations and conversions |
+| `test_vm_blocks_strings` | block pins and calls, strings |
+| `test_vm_faults` | execution faults, binaries corrupted after loading |
+| `test_program_fuzz` | random and mutated programs, random names |
+| `test_standard_registry` | standard block registration, descriptors, costs, memory use |
+| `test_block_timers` | TON, TOF, TP timing diagrams, limits, counter wrap |
+| `test_block_counters` | CTU, CTD, priorities, DINT limits |
+| `test_block_edges` | R_TRIG, F_TRIG, SR, RS |
+| `test_block_random` | standard blocks against reference models |
+| `test_controller_states` | states, requests, automatic start |
+| `test_controller_load` | accepted, refused and busy loads, requests and memory, caller's buffer |
+| `test_controller_budget` | refusal of programs too slow for the period |
+| `test_controller_scan` | one cycle: inputs, outputs, watchdog, time |
+| `test_controller_overrun` | scan time, overruns, values written, statistics |
+| `test_controller_interval` | time between two cycles |
+| `test_controller_faults` | I/O failures, execution faults, acknowledge |
+| `test_controller_history` | fault numbers, which fault is acknowledged, I/O totals |
+| `test_controller_threads` | requests from other threads |
+| `test_controller_random` | random sequences against a model, mutated programs |
+| `test_triple_buffer` | latest complete value, also between two threads |
+| `test_component_add` | names, capacity and descriptor limits of components, late additions |
+| `test_component_resolver` | pins seen by a program, binding of the instances |
+| `test_component_service` | preparation, retries, periods, failures, rest after a failed begin, call time (declared or default), clock wraps |
+| `test_component_stop` | start of the board, stop, safe state, components not in the program, rest first when all are served |
+| `test_component_watch` | command timeout when the cycle falls silent, what the cycle then sees |
+| `test_component_silence` | a service which falls silent, as the cycle and the controller see it |
+| `test_component_command` | commands and the races between the cycle and the service |
+| `test_component_link` | controller and components, automatic start, stalled cycle, critical components, loads |
+| `test_component_threads` | cycle and service on two threads, invariants |
+| `test_component_random` | random sequences against a model of the components |
+
+Shared helpers are in `common/`. The program builder there follows
+[the program format](../docs/program-format.md) without using engine code.
+`fake_ports.h` replaces the clock, the I/O driver (failures and durations on demand) and
+the watchdog. `sim_component.h` is a component driven by the test (results, call
+durations, log of the calls), `component_fixture.h` drives a component host cycle by cycle
+and `component_plant.h` links it to a controller.
+
+Binaries are read from a buffer that ends before an inaccessible memory page, so reading
+past the end stops the test. Random tests print their seed; set `PLC_TEST_SEED` to try
+another one. After a crash, run with `-v` to see which random case caused it.

@@ -3,7 +3,12 @@
 Turn an ESP32 into a **programmable logic controller**, programmed directly from a web
 browser.
 
-> Work in design stage: no usable code yet.
+> Status: not usable yet. The engine core in `firmware/lib/core/` is written and tested
+> on a PC only (`pio test -e native`, 852 tests passing). It compiles for ESP32-S3, but it
+> is not connected to the firmware: `main.cpp` only creates objects and waits. There is
+> no board driver, board profile, real component, network or web editor yet, and nothing
+> has been run on a board. The binary program format is described in
+> [docs/program-format.md](docs/program-format.md).
 
 ## Goals
 
@@ -25,8 +30,8 @@ browser.
 
 ## How it works
 
-> This section describes the design. None of it is implemented yet, and the code
-> samples are drafts.
+> This section describes the design. Each part says what the core implements today.
+> The rest is planned, and the code samples are drafts.
 
 ### Overview
 
@@ -66,6 +71,25 @@ flowchart TB
     HARDWARE <--> COMPONENTS
 ```
 
+### What the core implements today
+
+In `firmware/lib/core/`, tested on a PC only:
+
+- Program check and virtual machine, format version 1 (see
+  [the program format](docs/program-format.md)).
+- Nine standard blocks: TON, TOF, TP, CTU, CTD, R_TRIG, F_TRIG, SR, RS.
+- Scan controller with the states STARTING, STOP, RUN and FAULT. A program whose worst
+  case exceeds its share of the period is refused at load. Faults (scan overrun,
+  failed I/O, arithmetic fault, critical component) are kept as a history, and the
+  outputs go to their safe values.
+- Component host: service calls at each component's own period, a time limit on `begin`
+  and `update`, safe state after a failure, and the values the scan cycle sees. Tested
+  with a simulated component only.
+
+Not implemented yet: the scan task on a board, input and output drivers, board
+profiles, real components, a watchdog on a board, forcing, network values, web API,
+editor, and the service tasks on a board.
+
 ### Scan cycle
 
 The program runs at a fixed period. Slow work (network, libraries) stays in service
@@ -81,24 +105,29 @@ flowchart LR
     F --> A
 ```
 
+The core cycle reads inputs, applies run, stop and acknowledge requests, shows the
+component values to the program, runs it, writes outputs, tells the components how the
+cycle ended, and measures its time. Forcing and network values are not implemented.
+No task on a board calls the core cycle yet.
+
 If the program overruns its time limit or hits an error, the controller enters the fault
 state and outputs go to their safe values.
 
 ### Components
 
 A **component** is the C++ driver of a sensor, an actuator or a link. It follows a common
-standard, so the engine can use it without knowing it:
+standard, so the engine can use it without knowing it. The engine reads its
+`descriptor()` once, when it is added, then calls:
 
 | Function | Role |
 |---|---|
-| `begin()` | Start the hardware |
-| `update()` | Read or act, at the component's own period, outside the scan |
-| `safeState()` | Stop safely on stop or fault |
+| `descriptor()` | Static description: type, version, pins, period, time limits, command flag |
+| `begin()` | Prepares the hardware. Returns false on failure; retried after a 1 s pause |
+| `update(inputs, outputs, start)` | Reads or acts, at the component's own period, from a service task and never from the scan. Returns ok, busy (command in progress) or error |
+| `safeState()` | Puts the hardware at rest and abandons any command. Short and bounded; also called after a failed `begin()` |
 
-It also declares its name, resources, parameters, inputs and outputs. Resources are
-I2C, SPI, UART, digital pins, PWM, pulse output, analog input, pulse counter and pin
-interrupt. The editor builds the block from that declaration:
-**adding a component needs no web code**.
+The descriptor holds the component's own pins (inputs, then outputs). Hardware resources
+(I2C, SPI, UART, pins, PWM) are planned but not in the code yet.
 
 ```mermaid
 sequenceDiagram
@@ -123,9 +152,10 @@ sequenceDiagram
     E-->>W: Live values
 ```
 
-Adding a component:
+Planned steps to add a component (the catalog, the board profile and the editor are not
+written yet):
 
-1. Copy the component template and write the three functions.
+1. Copy the component template and write the functions above.
 2. Add one line to the board profile:
 
    ```json
@@ -136,17 +166,28 @@ Adding a component:
 
 **One-shot commands** (send, move, measure on request) use the same signals everywhere:
 a rising edge on `execute` starts the command, `busy` is true while it runs, `done` is
-true once it succeeded.
+true once it succeeded. A component with commands gets these pins; every component gets
+`valid` and `error`.
 
-**Time limit**: each component declares the maximum duration of its calls. The engine
-measures them; on overrun the component is marked invalid, put in its safe state and
-restarted. A call that never returns is caught by the watchdog, which restarts the board.
+**Time limit**: each component declares the maximum duration of its calls (100 ms if it
+declares none). The engine measures them. On overrun the component is put in error, in
+its safe state, and begun again after a pause. If the scan cycle goes silent during a
+command, the component is put at rest. The watchdog that restarts the board is planned.
 
-Variables include fixed-size text. Arrays will come later.
+Variables include fixed-size text (STRING). Arrays will come later.
 
-The engine adds two outputs to every component, `valid` and `error`. A component is
-native code: a bug in it can crash the board, which then restarts with outputs in their
-safe state.
+Error values of the `error` pin:
+
+| Value | Meaning |
+|---|---|
+| 0 | none |
+| 1 | start failed: `begin()` returned false |
+| 2 | update failed: `update()` returned an error |
+| 3 | timeout: a call ran too long, or the service no longer answers |
+| 4 | no command: the scan cycle went silent while the component was driven |
+
+A component is native code: a bug in it can crash the board, which then restarts with
+outputs in their safe state. This restart is planned, not yet tested.
 
 ## Repository layout
 
@@ -164,7 +205,7 @@ With [PlatformIO](https://platformio.org/):
 
 ```sh
 cd firmware
-pio run              # build for ESP32-S3
+pio run              # build for ESP32-S3 (the firmware is still a placeholder)
 pio test -e native   # host tests
 ```
 
@@ -180,8 +221,9 @@ Details in [firmware/](firmware/).
 
 ## Roadmap
 
-1. Engine: scan cycle, I/O image, virtual machine, standard blocks, tested on host.
-2. Board profiles, drivers and components.
+1. Engine core: program check, virtual machine, standard blocks, scan controller,
+   component host. Done and tested on host.
+2. Board connection: scan task, board profiles, drivers and a first real component.
 3. Network, web API and connection allocation.
 4. Web ladder editor and live view.
 5. GRAFCET editor.

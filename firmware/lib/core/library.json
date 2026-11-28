@@ -1,0 +1,7 @@
+{
+  "name": "plc-core",
+  "version": "0.1.0",
+  "description": "PLC engine core: program validation, virtual machine, standard blocks and controller. Standard C++17 only.",
+  "frameworks": "*",
+  "platforms": "*"
+}
