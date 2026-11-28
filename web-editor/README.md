@@ -6,18 +6,26 @@ PC, not yet served by a board.
 
 ## The editor
 
-Click a place of a network, then add an element before it, after it or in parallel:
-contact, comparison, block. Shift and click selects several elements of a line, and
-"Select group" the parallel or the line around a place. On a coil, an added element is a
-condition of that output alone. Networks, programs and variables are managed in the same
-page; what is wrong is listed and marked on the drawing. Delete removes the selection,
-Ctrl+Z and Ctrl+Y undo and redo.
+The project is listed on the left: its sections (programs), its variables and the board.
+The chosen one fills the middle; what is wrong is listed below and marked on the drawing.
+
+1. Choose a tool in the bar, or by its key: contact (C), normally closed contact (X),
+   comparison (K), block (F), coil (B), negated coil (N), set (S), reset (R).
+2. Click one of the points that appear. On the wire: before or after an element, or a
+   whole parallel. Below an element: a branch around it; drag from below one element to
+   below another for one branch around both.
+3. Type the name on the element. A name that nothing declares can be created from there.
+
+A tool is used once. Double click an element, or press Enter on it, to change it. Delete
+removes the selection (shift and click selects several elements of a line), Escape gives
+up, Ctrl+Z and Ctrl+Y undo and redo. The number of a rung shows its buttons: move,
+delete. The wires are drawn by the editor: no wiring that means nothing can be made.
 
 The program is kept **in the browser**: clearing the data of the browser loses it. It
 belongs to an address and a board profile, not to one board ([access](../docs/access.md)).
 A parallel added on an empty place takes it: a wire is never put beside an element.
 
-Not yet: sending, running and reading back the program, the live view, drag and drop,
+Not yet: sending, running and reading back the program, the live view, moving an element by dragging it,
 components of a board, STRING, the outside access of a variable. Large programs get slow:
 about 0.3 s for each action with 500 networks on a PC. Tablets have not been tried.
 
@@ -28,8 +36,10 @@ about 0.3 s for each action with 500 networks on a PC. Tablets have not been tri
   [program binary](../docs/program-format.md): contacts, comparisons, series, parallels,
   coils, set and reset, and the standard blocks. Not yet: components, STRING.
 - `src/ladder/`: the editor. Without any screen: `edit.ts` changes a network,
-  `layout.ts` places its drawing, `editor.ts` holds the project, the selection and the
-  way back, `draft.ts` keeps it. On screen: `draw.ts`, `view.ts` and `dom.ts`.
+  `layout.ts` places its drawing, `zones.ts` the places a tool may go, `editor.ts` holds
+  the project, the selection and the way back, `draft.ts` keeps it. On screen: `view.ts`
+  (the whole), `draw.ts`, `popover.ts`, `variables.ts`, `fields.ts`, `icons.ts` and
+  `dom.ts`.
 - `src/api/`: the client of the [web API](../docs/api.md). It checks what it reads.
 - `src/ui/`: the page, in English and French. `flow.ts` decides which screen is shown,
   `view.ts` draws it.

@@ -1,35 +1,51 @@
-// The ladder editor on screen. It draws what the editor holds, and tells it what the user
-// does. Every text goes in as text.
-import type { PinInfo } from "../compiler/catalog.ts";
-import { isName } from "../model/project.ts";
-import type { Block, Operand, Variable, VariableType } from "../model/project.ts";
+// The ladder editor on screen: the project on the left, the page chosen there in the
+// middle, the errors below. A tool is chosen, then a place of a drawing, and the names are
+// typed on the element. Every text goes in as text.
 import type { ProjectError } from "../model/project_check.ts";
 import { errorText, text } from "../ui/text.ts";
 import type { Language, TextKey } from "../ui/text.ts";
 import { h, update } from "./dom.ts";
 import type { Child } from "./dom.ts";
-import { drawNetwork } from "./draw.ts";
-import type { Marks } from "./draw.ts";
-import { enclosing, parseOperand, pathText } from "./edit.ts";
-import type { Node, Path, Side } from "./edit.ts";
-import type { Editor, NewElement } from "./editor.ts";
+import { drawNetwork, kMargin } from "./draw.ts";
+import type { Marks, Offer } from "./draw.ts";
+import { pathText } from "./edit.ts";
+import type { Path } from "./edit.ts";
+import { isOutputTool } from "./editor.ts";
+import type { Editor, Tool } from "./editor.ts";
+import { field, select } from "./fields.ts";
+import type { Words } from "./fields.ts";
+import { icon } from "./icons.ts";
+import type { Icon } from "./icons.ts";
 import { layout } from "./layout.ts";
+import { popover } from "./popover.ts";
+import { variables } from "./variables.ts";
+import { zonesOf } from "./zones.ts";
+import type { Zone } from "./zones.ts";
 
 const kMinWidth = 640; // of a network drawing: the coils of short ones line up
-const kTypes: VariableType[] = ["BOOL", "INT", "DINT", "REAL", "TIME"];
-const kSides: [Side, TextKey][] = [
-  ["before", "sideBefore"],
-  ["after", "sideAfter"],
-  ["parallel", "sideParallel"],
+
+// The tools, with their key; null parts those of elements from those of outputs.
+const kTools: ([Tool, TextKey, string] | null)[] = [
+  ["contact", "toolContact", "c"],
+  ["contactOff", "toolContactOff", "x"],
+  ["compare", "toolCompare", "k"],
+  ["block", "toolBlock", "f"],
+  null,
+  ["coil", "toolCoil", "b"],
+  ["coilOff", "toolCoilOff", "n"],
+  ["set", "toolSet", "s"],
+  ["reset", "toolReset", "r"],
 ];
+
+type Page = "section" | "variables" | "board";
 
 export interface EditorView {
   element: HTMLElement;
   draw(language: Language): void;
+  // card: about the board, shown on its page. state: of the board, in a word.
+  show(card: HTMLElement, state: string, alert: boolean): void;
   close(): void; // once the view is dropped
 }
-
-type Words = (key: TextKey, values?: Record<string, string | number>) => string;
 
 // True if `path` is `place` or lies in it, as the compiler writes them.
 const within = (path: string, place: string) =>
@@ -37,157 +53,241 @@ const within = (path: string, place: string) =>
 
 // warning: what to say about the keeping of the program, if anything.
 export function createEditorView(editor: Editor, warning: () => TextKey | null): EditorView {
-  const element = h("div", { class: "editor" }, h("div"));
+  // What is drawn here, and the card of the board, which others fill.
+  const boardPlace = h("div", { class: "board-page", hidden: true });
+  const element = h("div", { class: "editor" }, h("div"), boardPlace);
   let language: Language = "en";
-  let side: Side = "after";
+  let board = { state: "", alert: false };
+  let page: Page = "section";
+  let tool: Tool | null = null;
   let blockType = editor.context.blocks[0]?.type ?? "";
+  let rung: number | null = null; // whose buttons show
+  let editing: string | null = null; // the place whose names are being typed
+  let focusDue = false; // that of a form just opened
+  let dragged: { network: number; path: Path } | null = null;
 
   const draw = () => {
     const say: Words = (key, values) => text(language, key, values);
+    // A form belongs to the place it was opened on.
+    if (editing !== null && editing !== place()) editing = null;
+    boardPlace.hidden = page !== "board";
     update(element.firstElementChild!, whole(say));
+    for (const placed of element.querySelectorAll<HTMLElement>("[data-x]")) {
+      placed.style.left = `${placed.dataset.x}px`;
+      placed.style.top = `${placed.dataset.y}px`;
+      // The line makes room under its drawing for the whole form.
+      const sheet = placed.parentElement!;
+      const over = placed.offsetTop + placed.offsetHeight - sheet.offsetHeight;
+      if (over > 0) sheet.style.marginBottom = `${over + 8}px`;
+    }
+    const first = element.querySelector<HTMLInputElement>(".popover input");
+    if (focusDue && first !== null) {
+      focusDue = false;
+      first.focus();
+      first.select();
+    }
   };
   editor.listen(draw);
 
-  const button = (
-    say: Words,
-    key: TextKey,
+  // The selected place, as one text. None for several items.
+  function place(): string | null {
+    const { selection, program } = editor;
+    return selection === null || selection.to !== undefined
+      ? null
+      : `${program}/${selection.network}/${pathText(selection.path)}`;
+  }
+
+  // What moves elements closes the form first: another one could take its place.
+  function act(change: () => void): void {
+    editing = null;
+    change();
+  }
+
+  function open(): void {
+    editing = place();
+    focusDue = true;
+    draw();
+  }
+
+  // Leaving a form by Escape keeps nothing of the field being typed.
+  function shut(drop: boolean): void {
+    const typed = document.activeElement;
+    if (drop && typed instanceof HTMLInputElement && typed.closest(".popover") !== null) {
+      typed.value = typed.getAttribute("data-value") ?? typed.value;
+    }
+    editing = null;
+    draw();
+  }
+
+  function take(wanted: Tool | null): void {
+    tool = tool === wanted ? null : wanted;
+    editing = null;
+    draw();
+  }
+
+  // Puts the tool in hand on a place, then puts it down.
+  function put(network: number, zone: Zone, from?: Path): void {
+    const used = tool;
+    if (used === null) return;
+    const before = editor.project;
+    editing = null;
+    const named = editor.place(used, network, zone, blockType, from);
+    // A tool that did nothing stays in hand.
+    if (named || editor.project !== before) tool = null;
+    rung = null;
+    if (named) open();
+    else draw();
+  }
+
+  const iconButton = (
+    name: Icon,
+    label: string,
     action: string,
     press: () => void,
     enabled = true,
   ) =>
     h(
       "button",
-      { type: "button", "data-action": action, disabled: !enabled, onclick: press },
-      say(key),
-    );
-
-  // A text field that tells its new content once left.
-  const input = (
-    field: string,
-    value: string,
-    label: string,
-    told: (typed: string) => void,
-    more: Record<string, string | boolean> = {},
-  ) =>
-    h("input", {
-      type: "text",
-      "data-field": field,
-      "aria-label": label,
-      autocomplete: "off",
-      spellcheck: "false",
-      ...more,
-      value,
-      onchange: (event: Event) => {
-        const field = event.target as HTMLInputElement;
-        told(field.value);
-        // Refused or put in form, what was typed gives way to what is kept.
-        field.value = field.getAttribute("data-value") ?? "";
-      },
-    });
-
-  const select = (
-    field: string,
-    value: string,
-    label: string,
-    options: [string, string][],
-    chosen: (value: string) => void,
-    disabled = false,
-  ) =>
-    h(
-      "select",
       {
-        "data-field": field,
+        type: "button",
+        "data-action": action,
+        title: label,
         "aria-label": label,
-        disabled,
-        value,
-        onchange: (event: Event) => chosen((event.target as HTMLSelectElement).value),
+        disabled: !enabled,
+        onclick: press,
       },
-      ...options.map(([option, shown]) =>
-        h("option", { value: option, selected: option === value }, shown),
-      ),
+      icon(name),
     );
 
-  const check = (field: string, checked: boolean, told: (checked: boolean) => void) =>
-    h("input", {
-      type: "checkbox",
-      "data-field": field,
-      checked,
-      onchange: (event: Event) => told((event.target as HTMLInputElement).checked),
-    });
-
-  function programs(say: Words): HTMLElement {
-    const { project, program } = editor;
+  function top(say: Words, errors: ProjectError[]): HTMLElement {
+    const kept = warning();
     return h(
       "div",
-      { class: "bar" },
-      h("span", {}, say("programLabel")),
-      select(
-        "program",
-        String(program),
-        say("programLabel"),
-        project.programs.map((found, i) => [String(i), found.name]),
-        (chosen) => editor.selectProgram(Number(chosen)),
+      { class: "top" },
+      iconButton(
+        "undo",
+        `${say("undo")} (Ctrl+Z)`,
+        "undo",
+        () => act(() => editor.undo()),
+        editor.canUndo,
       ),
-      input("program-name", project.programs[program]!.name, say("programName"), (name) =>
-        editor.renameProgram(name.trim()),
+      iconButton(
+        "redo",
+        `${say("redo")} (Ctrl+Y)`,
+        "redo",
+        () => act(() => editor.redo()),
+        editor.canRedo,
       ),
-      button(say, "addProgram", "add-program", () => editor.addProgram()),
-      button(
-        say,
-        "removeProgram",
-        "remove-program",
-        () => editor.removeProgram(),
-        project.programs.length > 1,
+      h(
+        "span",
+        { class: errors.length === 0 ? "count" : "count warning" },
+        say(errors.length === 0 ? "noError" : "errorTitle", { count: errors.length }),
       ),
+      h(
+        "span",
+        { class: "refused warning", role: "alert" },
+        editor.refused === null ? "" : errorText(language, editor.refused),
+      ),
+      h("span", { class: "draft warning" }, kept === null ? "" : say(kept)),
+      h("span", { class: "local" }, say("draftOnly")),
+      h("span", { class: board.alert ? "state warning" : "state", role: "status" }, board.state),
     );
   }
 
-  function toolbar(say: Words): HTMLElement {
-    const selection = editor.selection;
-    const network =
-      selection === null
-        ? undefined
-        : editor.project.programs[editor.program]!.networks[selection.network];
-    const picked = network !== undefined;
-    // Beside no condition at all, an element would decide nothing.
-    const node = editor.node();
-    const bare = node !== undefined && "target" in node && node.when === undefined;
-    const possible = picked && !(bare && side === "parallel");
-    const add = (kind: NewElement, key: TextKey) =>
-      button(
-        say,
-        key,
-        `add-${kind}`,
-        () => editor.add(kind, side, blockType),
-        possible && (kind !== "block" || blockType !== ""),
+  function tree(say: Words, errors: ProjectError[]): HTMLElement {
+    const { project, program } = editor;
+    const go = (wanted: Page) => {
+      page = wanted;
+      tool = null;
+      editing = null;
+      draw();
+    };
+    const section = (name: string, i: number) => {
+      const shown = page === "section" && i === program;
+      const faulty = errors.some((error) => error.program === name);
+      return h(
+        "li",
+        { "data-section": i, class: faulty ? "faulty" : "" },
+        ...(shown
+          ? [
+              field("program-name", name, say("sectionName"), (typed) =>
+                editor.renameProgram(typed.trim()),
+              ),
+              project.programs.length > 1
+                ? iconButton("close", say("removeSection"), "remove-program", () =>
+                    editor.removeProgram(),
+                  )
+                : null,
+            ]
+          : [
+              h(
+                "button",
+                {
+                  type: "button",
+                  onclick: () => {
+                    rung = null;
+                    editor.selectProgram(i);
+                    go("section");
+                  },
+                },
+                name,
+              ),
+            ]),
+      );
+    };
+    const entry = (wanted: Page, label: string) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: "entry",
+          "data-page": wanted,
+          "aria-current": page === wanted ? "page" : "false",
+          onclick: () => go(wanted),
+        },
+        label,
       );
     return h(
-      "div",
-      { class: "bar tools", role: "toolbar" },
+      "nav",
+      { class: "tree" },
       h(
-        "fieldset",
-        {},
-        h("legend", {}, say("sideLegend")),
-        ...kSides.map(([value, key]) =>
-          h(
-            "label",
-            {},
-            h("input", {
-              type: "radio",
-              name: "side",
-              value,
-              checked: side === value,
-              onchange: () => {
-                side = value;
-                draw();
-              },
-            }),
-            say(key),
-          ),
-        ),
+        "div",
+        { class: "head" },
+        h("span", {}, say("sections")),
+        iconButton("add", say("addSection"), "add-program", () => {
+          page = "section";
+          rung = null;
+          editor.addProgram();
+        }),
       ),
-      add("contact", "addContact"),
-      add("compare", "addCompare"),
+      h("ul", {}, ...project.programs.map((found, i) => section(found.name, i))),
+      entry("variables", `${say("variables")} (${project.variables.length})`),
+      entry("board", say("boardPage")),
+    );
+  }
+
+  function palette(say: Words): HTMLElement {
+    const tools: Child[] = kTools.map((entry) => {
+      if (entry === null) return h("span", { class: "gap" });
+      const [name, key, letter] = entry;
+      const label = `${say(key)} (${letter.toUpperCase()})`;
+      return h(
+        "button",
+        {
+          type: "button",
+          "data-tool": name,
+          title: label,
+          "aria-label": label,
+          "aria-pressed": tool === name ? "true" : "false",
+          onclick: () => take(name),
+        },
+        icon(name),
+      );
+    });
+    // The type of block goes with its tool.
+    tools.splice(
+      4,
+      0,
       select(
         "blockType",
         blockType,
@@ -195,183 +295,185 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
         editor.context.blocks.map((block) => [block.type, block.type]),
         (chosen) => (blockType = chosen),
       ),
-      add("block", "addBlock"),
-      button(say, "addOutput", "add-output", () => editor.addOutput(), picked),
-      button(
-        say,
-        "selectGroup",
-        "group",
-        () => editor.selectGroup(),
-        picked && enclosing(network, selection!) !== null,
+    );
+    return h(
+      "div",
+      { class: "palette", role: "toolbar" },
+      ...tools,
+      h("span", { class: "gap" }),
+      iconButton(
+        "delete",
+        `${say("delete")} (Del)`,
+        "remove",
+        () => act(() => editor.remove()),
+        editor.selection !== null,
       ),
-      button(say, "delete", "remove", () => editor.remove(), picked),
-      button(say, "undo", "undo", () => editor.undo(), editor.canUndo),
-      button(say, "redo", "redo", () => editor.redo(), editor.canRedo),
+      h("span", { class: "hint" }, tool === null ? say("hintEdit") : say("hintPlace")),
     );
   }
 
-  // The names that the selected node reads or writes and that nothing declares.
-  function unknown(operands: Operand[]): string[] {
-    const { project } = editor;
-    const known = new Set(project.variables.map((v) => v.name.toLowerCase()));
-    const missing = new Set(
-      editor
-        .errors()
-        .filter((error) => error.code === "unknownName")
-        .map((error) => error.detail?.toLowerCase()),
+  function marks(network: number, errors: ProjectError[], boxes: string[]): Marks {
+    const { selection, project } = editor;
+    const mine = selection?.network === network ? selection : null;
+    // Each error is shown on the innermost box that holds it.
+    const wrong = new Set(
+      errors
+        .filter((e) => e.program === project.programs[editor.program]!.name)
+        .filter((e) => e.network === network)
+        .map((e) => innermost(boxes, e.at)),
     );
-    return [...new Set(operands)].filter(
-      (operand): operand is string =>
-        typeof operand === "string" &&
-        isName(operand) &&
-        !known.has(operand.toLowerCase()) &&
-        missing.has(operand.toLowerCase()),
-    );
+    const pick = (path: Path, range: boolean) => {
+      rung = null;
+      editor.select(network, path, range);
+    };
+    return {
+      selected(path: Path) {
+        if (mine === null) return false;
+        const first = mine.path[mine.path.length - 1];
+        if (mine.to === undefined || typeof first !== "number") {
+          return within(pathText(path), pathText(mine.path));
+        }
+        const held = mine.path.slice(0, -1);
+        for (let i = first; i <= mine.to; i++) {
+          if (within(pathText(path), pathText([...held, i]))) return true;
+        }
+        return false;
+      },
+      wrong: (path) => wrong.has(pathText(path)),
+      address: (operand) =>
+        project.variables.find((v) => v.name.toLowerCase() === operand.toLowerCase())?.address ??
+        "",
+      pick,
+      open(path) {
+        pick(path, false);
+        open();
+      },
+    };
   }
 
-  function pins(say: Words, node: Block): Child[] {
-    const type = editor.context.blocks.find((block) => block.type === node.type);
-    if (type === undefined) return [];
-    const power = (direction: PinInfo["direction"]) =>
-      type.pins.find((pin) => pin.direction === direction && pin.type === "BOOL");
-    const powered = power("in");
-    return type.pins
-      .filter((pin) => pin !== powered && pin !== power("out"))
-      .map((pin) => {
-        const key =
-          Object.keys(node.pins).find((k) => k.toLowerCase() === pin.name.toLowerCase()) ??
-          pin.name;
-        const value = node.pins[key];
-        const label = `${pin.name} · ${pin.type} · ${say(
-          pin.direction === "in" ? "pinIn" : "pinOut",
-        )}`;
-        return h(
-          "label",
-          {},
-          label,
-          input(
-            `pin:${pin.name}`,
-            value === undefined ? "" : String(value),
-            label,
-            (typed) => {
-              const next = { ...node.pins };
-              const operand = parseOperand(typed);
-              if (operand === undefined) delete next[key];
-              else next[key] = operand;
-              editor.change({ ...node, pins: next });
-            },
-            { list: "plc-names" },
-          ),
-        );
-      });
-  }
-
-  function properties(say: Words, node: Node | undefined): Child[] {
-    if (node === undefined) return [h("p", {}, say("hintSelect"))];
-    const operand = (
-      field: string,
-      key: TextKey,
-      value: Operand,
-      told: (typed: string) => void,
-    ) =>
-      h(
-        "label",
-        {},
-        say(key),
-        input(field, String(value), say(key), told, { list: "plc-names" }),
-      );
-    const negated = (value: boolean | undefined) =>
-      h(
-        "label",
-        { class: "line" },
-        check("negated", value === true, (checked) => {
-          const next: Record<string, unknown> = { ...node, negated: checked };
-          if (!checked) delete next.negated;
-          editor.change(next as unknown as Node);
-        }),
-        say("negated"),
-      );
-    const declare = (operands: Operand[]) =>
-      unknown(operands).map((name) =>
+  function section(say: Words, errors: ProjectError[]): Child[] {
+    const list = editor.project.programs[editor.program]!.networks;
+    const rungs = list.map((network, i) => {
+      const drawing = layout(network, kMinWidth);
+      const boxes = drawing.boxes.map((box) => pathText(box.path));
+      const used = tool;
+      const offer: Offer | null =
+        used === null
+          ? null
+          : {
+              zones: zonesOf(drawing, isOutputTool(used)),
+              label: (zone) => `${say(toolText(used))}: ${pathText(zone.path)} ${zone.place}`,
+              press: (zone) => put(i, zone),
+              start: (zone) => (dragged = { network: i, path: zone.path }),
+              end(zone) {
+                const from = dragged;
+                dragged = null;
+                // Released elsewhere: a branch around what lies between.
+                if (from?.network !== i || zone.place !== "parallel") return;
+                if (pathText(from.path) !== pathText(zone.path)) put(i, zone, from.path);
+              },
+            };
+      const picked = rung === i;
+      const spot = editor.selection;
+      const box =
+        editing !== null && spot?.network === i
+          ? drawing.boxes.find((b) => pathText(b.path) === pathText(spot.path))
+          : undefined;
+      return h(
+        "article",
+        { class: picked ? "rung picked" : "rung", "data-network": i },
         h(
-          "button",
-          { type: "button", "data-action": `declare-${name}`, onclick: () => editor.declare(name) },
-          say("declare", { name }),
+          "div",
+          { class: "rail" },
+          h(
+            "button",
+            {
+              type: "button",
+              "data-action": "rung",
+              "aria-label": say("network", { number: i + 1 }),
+              "aria-pressed": picked ? "true" : "false",
+              onclick: () => {
+                rung = picked ? null : i;
+                editor.deselect();
+              },
+            },
+            String(i + 1),
+          ),
+          ...(picked
+            ? [
+                iconButton(
+                  "up",
+                  say("moveUp"),
+                  "network-up",
+                  () => {
+                    rung = i - 1;
+                    editor.moveNetwork(i, -1);
+                  },
+                  i > 0,
+                ),
+                iconButton(
+                  "down",
+                  say("moveDown"),
+                  "network-down",
+                  () => {
+                    rung = i + 1;
+                    editor.moveNetwork(i, 1);
+                  },
+                  i < list.length - 1,
+                ),
+                iconButton("delete", say("removeNetwork"), "network-remove", () => {
+                  rung = null;
+                  editor.removeNetwork(i);
+                }),
+              ]
+            : []),
+        ),
+        h(
+          "div",
+          { class: "body" },
+          field(
+            "comment",
+            network.comment ?? "",
+            say("comment"),
+            (comment) => editor.commentNetwork(i, comment),
+            { placeholder: say("comment"), class: "comment" },
+          ),
+          h(
+            "div",
+            { class: "sheet" },
+            drawNetwork(drawing, marks(i, errors, boxes), offer),
+            box === undefined
+              ? null
+              : popover(
+                  say,
+                  editor,
+                  { x: box.x + kMargin, y: box.y + box.h + kMargin, key: editing! },
+                  () => shut(false),
+                ),
+          ),
         ),
       );
-
-    switch (node.kind) {
-      case "contact":
-        return [
-          h("h3", {}, say("addContact")),
-          operand("operand", "operand", node.operand, (typed) =>
-            editor.change({ ...node, operand: typed.trim() }),
-          ),
-          negated(node.negated),
-          ...declare([node.operand]),
-        ];
-      case "compare": {
-        const side = (field: "left" | "right") => (typed: string) =>
-          editor.change({ ...node, [field]: parseOperand(typed) ?? "" });
-        return [
-          h("h3", {}, say("addCompare")),
-          operand("left", "left", node.left, side("left")),
-          select(
-            "op",
-            node.op,
-            say("comparison"),
-            ["=", "<>", "<", "<=", ">", ">="].map((op) => [op, op]),
-            (op) => editor.change({ ...node, op: op as typeof node.op }),
-          ),
-          operand("right", "right", node.right, side("right")),
-          ...declare([node.left, node.right]),
-        ];
-      }
-      case "block":
-        return [
-          h("h3", {}, node.type),
-          h(
-            "label",
-            {},
-            say("blockName"),
-            input("name", node.name, say("blockName"), (name) =>
-              editor.change({ ...node, name: name.trim() }),
-            ),
-          ),
-          ...pins(say, node),
-          ...declare(Object.values(node.pins)),
-        ];
-      case "series":
-      case "parallel": {
-        const wire = node.kind === "series" && node.items.length === 0;
-        return [h("p", {}, say(wire ? "hintWire" : "hintGroup"))];
-      }
-      default:
-        return [
-          h("h3", {}, say("coilTitle")),
-          select(
-            "kind",
-            node.kind,
-            say("coilTitle"),
-            [
-              ["coil", say("coil")],
-              ["set", say("coilSet")],
-              ["reset", say("coilReset")],
-            ],
-            (kind) => {
-              const next = { ...node, kind: kind as typeof node.kind };
-              if (kind !== "coil") delete next.negated;
-              editor.change(next);
-            },
-          ),
-          operand("target", "target", node.target, (typed) =>
-            editor.change({ ...node, target: typed.trim() }),
-          ),
-          node.kind === "coil" ? negated(node.negated) : null,
-          ...declare([node.target]),
-          h("p", {}, say("hintCoil")),
-        ];
-    }
+    });
+    return [
+      palette(say),
+      h("div", { class: "rungs" }, ...rungs),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "more",
+          "data-action": "add-network",
+          onclick: () => {
+            // At the end of the section.
+            rung = null;
+            editor.deselect();
+            editor.addNetwork();
+          },
+        },
+        icon("add"),
+        say("addNetwork"),
+      ),
+    ];
   }
 
   // What may be typed as an operand.
@@ -387,158 +489,17 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
     );
   }
 
-  function marks(network: number, errors: ProjectError[], boxes: string[]): Marks {
-    const { selection, project } = editor;
-    const mine = selection?.network === network ? selection : null;
-    // Each error is shown on the innermost box that holds it.
-    const wrong = new Set(
-      errors
-        .filter((e) => e.program === project.programs[editor.program]!.name)
-        .filter((e) => e.network === network)
-        .map((e) => innermost(boxes, e.at)),
-    );
-    return {
-      selected(path: Path) {
-        if (mine === null) return false;
-        const first = mine.path[mine.path.length - 1];
-        if (mine.to === undefined || typeof first !== "number") {
-          return within(pathText(path), pathText(mine.path));
-        }
-        const place = mine.path.slice(0, -1);
-        for (let i = first; i <= mine.to; i++) {
-          if (within(pathText(path), pathText([...place, i]))) return true;
-        }
-        return false;
-      },
-      wrong: (path) => wrong.has(pathText(path)),
-      address: (operand) =>
-        project.variables.find((v) => v.name.toLowerCase() === operand.toLowerCase())?.address ??
-        "",
-      pick: (path, range) => editor.select(network, path, range),
-    };
-  }
-
-  function networks(say: Words, errors: ProjectError[]): HTMLElement {
-    const list = editor.project.programs[editor.program]!.networks;
-    const small = (key: TextKey, action: string, press: () => void, enabled = true) =>
-      button(say, key, action, press, enabled);
-    return h(
-      "div",
-      { class: "networks" },
-      ...list.map((network, i) => {
-        const drawing = layout(network, kMinWidth);
-        const boxes = drawing.boxes.map((box) => pathText(box.path));
-        return h(
-          "article",
-          { "data-network": i },
-          h(
-            "div",
-            { class: "bar" },
-            h("h3", {}, say("network", { number: i + 1 })),
-            input(
-              "comment",
-              network.comment ?? "",
-              say("comment"),
-              (comment) => editor.commentNetwork(i, comment),
-              { placeholder: say("comment") },
-            ),
-            small("moveUp", "network-up", () => editor.moveNetwork(i, -1), i > 0),
-            small("moveDown", "network-down", () => editor.moveNetwork(i, 1), i < list.length - 1),
-            small("delete", "network-remove", () => editor.removeNetwork(i)),
-          ),
-          h("div", { class: "drawing" }, drawNetwork(drawing, marks(i, errors, boxes))),
-        );
-      }),
-      button(say, "addNetwork", "add-network", () => editor.addNetwork()),
-    );
-  }
-
-  function variables(say: Words): HTMLElement {
-    const heads: TextKey[] = ["name", "type", "address", "initial", "retain", "comment"];
-    const row = (variable: Variable, i: number) => {
-      const change = (patch: Partial<Variable>) => editor.changeVariable(i, patch);
-      const addressed = variable.address !== undefined;
-      const initial = variable.initial === undefined ? "" : String(variable.initial);
-      return h(
-        "tr",
-        { "data-variable": i },
-        h("td", {}, input("v-name", variable.name, say("name"), (v) => change({ name: v.trim() }))),
-        h(
-          "td",
-          {},
-          select(
-            "v-type",
-            variable.type,
-            say("type"),
-            kTypes.map((type) => [type, type]),
-            (type) => change({ type: type as VariableType }),
-            addressed, // the type of a point follows its address
-          ),
-        ),
-        h(
-          "td",
-          {},
-          input("v-address", variable.address ?? "", say("address"), (typed) =>
-            change({ address: typed.trim().toUpperCase() }),
-          ),
-        ),
-        h(
-          "td",
-          {},
-          input(
-            "v-initial",
-            initial,
-            say("initial"),
-            // The editor refuses a text.
-            (typed) => change({ initial: initialOf(typed, variable.type) as Variable["initial"] }),
-            { disabled: addressed },
-          ),
-        ),
-        h(
-          "td",
-          {},
-          h("input", {
-            type: "checkbox",
-            "data-field": "v-retain",
-            "aria-label": say("retain"),
-            checked: variable.retain === true,
-            disabled: addressed,
-            onchange: (event: Event) =>
-              change({ retain: (event.target as HTMLInputElement).checked }),
-          }),
-        ),
-        h(
-          "td",
-          {},
-          input("v-comment", variable.comment ?? "", say("comment"), (comment) =>
-            change({ comment }),
-          ),
-        ),
-        h(
-          "td",
-          {},
-          button(say, "delete", "remove-variable", () => editor.removeVariable(i)),
-        ),
-      );
-    };
-    return h(
-      "div",
-      { class: "variables" },
-      h("h3", {}, say("variables")),
-      h(
-        "table",
-        {},
-        h("thead", {}, h("tr", {}, ...heads.map((key) => h("th", {}, say(key))), h("th"))),
-        h("tbody", {}, ...editor.project.variables.map(row)),
-      ),
-      button(say, "addVariable", "add-variable", () => editor.addVariable()),
-    );
-  }
-
   // Shows the place of an error.
   function show(error: ProjectError): void {
     const program = editor.project.programs.findIndex((p) => p.name === error.program);
-    if (program < 0 || error.network === undefined) return;
+    if (program < 0 || error.network === undefined) {
+      // An error of no network is one of the variables.
+      page = "variables";
+      draw();
+      return;
+    }
+    page = "section";
+    rung = null;
     editor.selectProgram(program);
     const network = editor.project.programs[program]!.networks[error.network]!;
     const drawing = layout(network, kMinWidth);
@@ -546,17 +507,17 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
     const found = innermost(boxes, error.at);
     const box = drawing.boxes.find((b) => pathText(b.path) === found);
     if (box !== undefined) editor.select(error.network, box.path);
+    else draw();
   }
 
   function errorList(say: Words, errors: ProjectError[]): HTMLElement {
     const where = (error: ProjectError) =>
       error.program === undefined
-        ? error.at
+        ? say("variables")
         : `${error.program}, ${say("network", { number: (error.network ?? 0) + 1 })}`;
     return h(
-      "div",
-      { class: "errors" },
-      h("h3", {}, say(errors.length === 0 ? "noError" : "errorTitle", { count: errors.length })),
+      "section",
+      { class: "errors", hidden: errors.length === 0 },
       h(
         "ul",
         {},
@@ -578,57 +539,58 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
 
   function whole(say: Words): HTMLElement {
     const errors = editor.errors();
-    const { selection } = editor;
-    const kept = warning();
+    const main: Child[] =
+      page === "section"
+        ? section(say, errors)
+        : page === "variables"
+          ? [variables(say, editor)]
+          : [];
     return h(
       "div",
       {},
-      h("p", { class: "draft warning" }, kept === null ? "" : say(kept)),
-      h("p", {}, say("draftOnly")),
-      programs(say),
-      toolbar(say),
-      // Always there, so that nothing moves under the pointer when it speaks.
-      h(
-        "p",
-        { class: "refused warning", role: "alert" },
-        editor.refused === null ? "" : errorText(language, editor.refused),
-      ),
-      h(
-        "div",
-        { class: "columns" },
-        networks(say, errors),
-        h(
-          "aside",
-          {
-            class: "panel",
-            // Another place has its own fields.
-            "data-key":
-              selection === null
-                ? "none"
-                : `${editor.program}/${selection.network}/${pathText(selection.path)}`,
-          },
-          ...properties(say, editor.node()),
-        ),
-      ),
+      top(say, errors),
+      tree(say, errors),
+      h("main", { class: "work", "data-key": page, hidden: page === "board" }, ...main),
       errorList(say, errors),
-      variables(say),
       names(),
     );
   }
 
   // Heard on the whole page: the element that had the focus may be gone after a change.
   const keys = (event: KeyboardEvent) => {
-    // In a field, the keys edit its text. A view that is not on screen hears nothing.
-    const field = event.target as Element;
-    if (!element.isConnected || field.matches("input, select, textarea")) return;
-    const letter = event.ctrlKey || event.metaKey ? event.key.toLowerCase() : "";
-    if (event.key === "Delete") editor.remove();
-    else if (letter === "z" && !event.shiftKey) editor.undo();
-    else if (letter === "y" || letter === "z") editor.redo();
-    else return;
+    // A view that is not on screen hears nothing.
+    if (!element.isConnected) return;
+    if (event.key === "Escape") {
+      if (editing !== null) shut(true);
+      else if (tool !== null) take(null);
+      else editor.deselect();
+      event.preventDefault();
+      return;
+    }
+    // In a field, the keys edit its text.
+    if ((event.target as Element).matches("input, select, textarea")) return;
+    const letter = event.key.toLowerCase();
+    // On the page of the board, nothing of the program shows.
+    if (page === "board") return;
+    if (event.ctrlKey || event.metaKey) {
+      if (letter === "z" && !event.shiftKey) act(() => editor.undo());
+      else if (letter === "y" || letter === "z") act(() => editor.redo());
+      else return;
+    } else if (page !== "section" || event.altKey || event.repeat) {
+      return;
+    } else if (event.key === "Delete") {
+      act(() => editor.remove());
+    } else {
+      const found = kTools.find((entry) => entry?.[2] === letter);
+      if (!found) return;
+      take(found[0]);
+    }
     event.preventDefault();
   };
+  // A drag released away from every place is given up.
+  const release = () => queueMicrotask(() => (dragged = null));
   document.addEventListener("keydown", keys);
+  document.addEventListener("pointerup", release);
 
   return {
     element,
@@ -636,20 +598,24 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
       language = wanted;
       draw();
     },
-    close: () => document.removeEventListener("keydown", keys),
+    show(card, state, alert) {
+      if (boardPlace.firstChild !== card) boardPlace.replaceChildren(card);
+      if (board.state === state && board.alert === alert) return;
+      board = { state, alert };
+      draw();
+    },
+    close() {
+      document.removeEventListener("keydown", keys);
+      document.removeEventListener("pointerup", release);
+    },
   };
 }
+
+const toolText = (tool: Tool): TextKey => kTools.find((entry) => entry?.[0] === tool)![1];
 
 // The box that holds a place of a network, as the compiler writes it; the innermost one.
 function innermost(boxes: string[], at: string): string {
   return boxes
     .filter((box) => within(at, box))
     .reduce((best, box) => (box.length > best.length ? box : best), "");
-}
-
-// What is typed as an initial value.
-function initialOf(typed: string, type: VariableType): Operand | undefined {
-  const value = parseOperand(typed);
-  if (type === "BOOL" && (value === 0 || value === 1)) return value === 1;
-  return value;
 }

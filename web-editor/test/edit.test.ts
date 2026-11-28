@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   addOutput,
-  enclosing,
   extend,
   insert,
   nodeAt,
@@ -188,7 +187,7 @@ describe("remove", () => {
   });
 });
 
-describe("outputs, groups, replacement", () => {
+describe("outputs, ranges, replacement", () => {
   test("an output is added after the selected one", () => {
     let edit = addOutput(network(), null);
     assert.equal(edit.network.outputs.length, 2);
@@ -196,20 +195,6 @@ describe("outputs, groups, replacement", () => {
     edit = addOutput(edit.network, at("outputs", 0));
     assert.equal(selected(edit), "outputs[1]");
     assert.equal(edit.network.outputs[2]!.target, "");
-  });
-
-  test("the group around a place", () => {
-    const logic = series(contact("a"), parallel(contact("b"), contact("c")));
-    const n = network(logic, [{ kind: "coil", target: "q", when: contact("d") }]);
-    const up = (...path: Path) => {
-      const group = enclosing(n, at(...path));
-      return group === null ? null : pathText(group.path);
-    };
-    assert.equal(up("logic", "items", 1, "branches", 0), "logic.items[1]");
-    assert.equal(up("logic", "items", 1), "logic");
-    assert.equal(up("logic"), null);
-    assert.equal(up("outputs", 0, "when"), "outputs[0]");
-    assert.equal(up("outputs", 0), null);
   });
 
   test("a range only within one series", () => {

@@ -8,6 +8,7 @@ import type { BoardPoints } from "../compiler/compile.ts";
 import { isName, parseAddress } from "../model/project.ts";
 import type {
   Block,
+  Coil,
   Element,
   Network,
   Operand,
@@ -19,8 +20,9 @@ import type {
 import { checkShape } from "../model/project_check.ts";
 import type { ErrorCode, ProjectError } from "../model/project_check.ts";
 import { emptyNetwork, emptyProgram } from "./draft.ts";
-import { addOutput, enclosing, extend, insert, nodeAt, remove, replace } from "./edit.ts";
+import { addOutput, extend, insert, nodeAt, remove, replace } from "./edit.ts";
 import type { Edit, Node, Path, Selection, Side } from "./edit.ts";
+import type { Zone } from "./zones.ts";
 
 const kHistory = 100; // changes that can be taken back
 
@@ -29,6 +31,27 @@ export interface Spot extends Selection {
 }
 
 export type NewElement = "contact" | "compare" | "block";
+
+// What can be put on a drawing.
+export type Tool =
+  | "contact"
+  | "contactOff"
+  | "compare"
+  | "block"
+  | "coil"
+  | "coilOff"
+  | "set"
+  | "reset";
+
+const kCoils = {
+  coil: { kind: "coil" },
+  coilOff: { kind: "coil", negated: true },
+  set: { kind: "set" },
+  reset: { kind: "reset" },
+} as const;
+
+export const isOutputTool = (tool: Tool): tool is keyof typeof kCoils =>
+  Object.hasOwn(kCoils, tool);
 
 export interface Context {
   board: BoardPoints;
@@ -113,26 +136,62 @@ export class Editor {
     this.look({ selection: null });
   }
 
-  selectGroup(): void {
-    const { selection } = this;
-    if (selection === null) return;
-    const group = enclosing(this.networks()[selection.network]!, selection);
-    if (group !== null) this.look({ selection: { network: selection.network, ...group } });
-  }
-
-  // blockType: of a new block.
-  add(kind: NewElement, side: Side, blockType = ""): void {
+  // blockType: of a new block; negated: of a new contact.
+  add(kind: NewElement, side: Side, blockType = "", negated = false): void {
     const element: Element =
       kind === "contact"
-        ? { kind, operand: "" }
+        ? { kind, operand: "", ...(negated ? { negated } : {}) }
         : kind === "compare"
           ? { kind, op: "=", left: "", right: 0 }
           : { kind, type: blockType, name: this.freeName(blockType), pins: {} };
     this.edit((network, selection) => insert(network, selection!, element, side), true);
   }
 
-  addOutput(): void {
-    this.edit((network, selection) => addOutput(network, selection), true);
+  addOutput(coil: Coil = { kind: "coil", target: "" }): void {
+    this.edit((network, selection) => addOutput(network, selection, coil), true);
+  }
+
+  // Puts a tool on a place of a drawing. from: where a drag began, for a branch around
+  // several elements. True if what is then selected waits for its names.
+  place(
+    tool: Tool,
+    network: number,
+    zone: Pick<Zone, "path" | "place">,
+    blockType = "",
+    from?: Path,
+  ): boolean {
+    if (from !== undefined && zone.place === "parallel") {
+      this.select(network, from);
+      this.select(network, zone.path, true);
+      // Two places that do not belong to one line make no branch.
+      if (this.selection?.to === undefined) {
+        this.deselect();
+        return false;
+      }
+    } else {
+      this.select(network, zone.path);
+    }
+    if (this.selection === null) return false;
+    const before = this.project;
+    if (isOutputTool(tool)) {
+      if (zone.place === "newOutput") {
+        this.addOutput({ ...kCoils[tool], target: "" });
+      } else {
+        const coil = this.node() as Coil;
+        const { negated: _former, ...bare } = coil;
+        const wanted: Coil = { ...bare, ...kCoils[tool] };
+        const same = wanted.kind === coil.kind && wanted.negated === coil.negated;
+        // The same coil again is only to be named.
+        if (same) return true;
+        this.change(wanted);
+      }
+    } else {
+      const side =
+        zone.place === "before" || zone.place === "parallel" ? zone.place : "after";
+      const kind = tool === "contactOff" ? "contact" : tool;
+      this.add(kind, side, blockType, tool === "contactOff");
+    }
+    return this.project !== before;
   }
 
   remove(): void {
@@ -243,11 +302,11 @@ export class Editor {
     this.declare(`var${number}`);
   }
 
-  // A new boolean variable of this name, if it is free.
-  declare(name: string): void {
+  // A new variable of this name, if it is free.
+  declare(name: string, type: VariableType = "BOOL"): void {
     if (!isName(name)) return this.refuse("badName");
     if (this.taken(name)) return this.refuse("duplicateName");
-    const variables: Variable[] = [...this.project.variables, { name, type: "BOOL" }];
+    const variables: Variable[] = [...this.project.variables, { name, type }];
     this.commit({ project: { ...this.project, variables } });
   }
 

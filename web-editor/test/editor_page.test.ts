@@ -1,5 +1,6 @@
-// The ladder editor in a real browser, worked with a mouse and a keyboard. What is built
-// there is compiled and run on the engine.
+// The ladder editor in a real browser, worked with a mouse and a keyboard: a tool is
+// chosen, then a place of the drawing. What is built there is compiled and run on the
+// engine.
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import { after, before, describe, test } from "node:test";
@@ -34,7 +35,7 @@ describe("ladder editor in a browser", { skip: missing }, () => {
       form.elements.namedItem("repeated").value = "correct horse";
       form.requestSubmit();
     })()`);
-    await tab.until(`document.querySelector(".editor")`);
+    await tab.until(`document.querySelector(".editor g.box")`);
   });
   after(async () => {
     await tab?.close();
@@ -45,45 +46,65 @@ describe("ladder editor in a browser", { skip: missing }, () => {
 
   const box = (network: number, path: string) =>
     `[data-network="${network}"] g[data-path="${path}"]`;
+  const zone = (network: number, path: string, place: string) =>
+    `[data-network="${network}"] [data-zone="${path}|${place}"]`;
+  const tool = (name: string) => `[data-tool="${name}"]`;
   const action = (name: string) => `[data-action="${name}"]`;
-  const field = (name: string) => `.panel [data-field="${name}"]`;
+  const page = (name: string) => `[data-page="${name}"]`;
+  const field = (name: string) => `.popover [data-field="${name}"]`;
   const cell = (row: number, name: string) =>
     `tr[data-variable="${row}"] [data-field="${name}"]`;
   const draft = () => tab.read<any>(`JSON.parse(localStorage.getItem("${kDraft}"))`);
+  const networks = async () => (await draft()).programs[0].networks;
+  const exists = (selector: string) =>
+    tab.read<boolean>(`document.querySelector(${JSON.stringify(selector)}) !== null`);
   const errors = () =>
     tab.read<string[]>(`[...document.querySelectorAll(".errors li")].map((li) => li.textContent)`);
   const valueOf = (selector: string) =>
     tab.read<string>(`document.querySelector(${JSON.stringify(selector)}).value`);
-  // Chooses in a list.
+  const focused = () => tab.read<string>(`document.activeElement.dataset.field ?? ""`);
   const choose = (selector: string, value: string) =>
     tab.read(`(() => {
       const list = document.querySelector(${JSON.stringify(selector)});
       list.value = ${JSON.stringify(value)};
       list.dispatchEvent(new Event("change", { bubbles: true }));
     })()`);
-  // Replaces the content of a field by typing, then leaves it with the Tab key.
-  async function fill(selector: string, words: string) {
-    await tab.click(selector);
+  // Replaces the content of the field that has the focus.
+  async function write(words: string) {
     await tab.read(`document.activeElement.select()`);
     await tab.type(words);
+  }
+  async function fill(selector: string, words: string) {
+    await tab.click(selector);
+    await write(words);
     await tab.key("Tab");
   }
-  const side = (value: string) => tab.click(`input[name="side"][value="${value}"]`);
-  const selected = () =>
-    tab.read<string[]>(
-      `[...document.querySelectorAll("g.box.selected")].map((g) => g.dataset.path)`,
-    );
+  // Chooses a tool, then a place.
+  async function put(name: string, target: string) {
+    await tab.click(tool(name));
+    await tab.click(target);
+  }
+  // The name is typed where the element has just been put.
+  async function give(words: string) {
+    assert.equal(await exists(".popover"), true);
+    await write(words);
+    await tab.key("Enter");
+    assert.equal(await exists(".popover"), false);
+  }
 
   // The steps follow one another.
-  test("starts with an empty network that says what is missing", async () => {
+  test("shows the project on the left and the first section", async () => {
+    assert.equal(await exists(page("variables")), true);
+    assert.equal(await exists(page("board")), true);
+    assert.equal(await tab.read(`document.querySelectorAll("[data-section]").length`), 1);
     assert.equal(await tab.read(`document.querySelectorAll("[data-network]").length`), 1);
-    assert.equal((await errors()).length, 1);
-    assert.match((await errors())[0]!, /Main/);
-    assert.equal(await tab.read(`document.querySelector('${action("add-contact")}').disabled`), true);
+    // No place is offered until a tool is chosen.
+    assert.equal(await exists("[data-zone]"), false);
     assert.equal(await tab.read(`document.querySelector('${action("undo")}').disabled`), true);
   });
 
-  test("variables are declared in the table", async () => {
+  test("variables have their own page", async () => {
+    await tab.click(page("variables"));
     const wanted = [
       ["Start", "%I0"],
       ["Stop", "%I1"],
@@ -95,64 +116,82 @@ describe("ladder editor in a browser", { skip: missing }, () => {
       await fill(cell(row, "v-name"), name);
       await fill(cell(row, "v-address"), address);
     }
-    await tab.click(action("add-variable"));
-    await fill(cell(4, "v-name"), "Delay");
-    await choose(cell(4, "v-type"), "TIME");
-    await fill(cell(4, "v-initial"), "2000");
-    assert.deepEqual((await draft()).variables.at(-1), {
-      name: "Delay",
-      type: "TIME",
-      initial: 2000,
+    assert.equal((await draft()).variables.length, 4);
+    assert.equal(await tab.read(`document.querySelector('${cell(0, "v-type")}').disabled`), true);
+  });
+
+  test("a tool shows where it may go; the name is typed on the element", async () => {
+    await tab.click(`[data-section="0"]`);
+    await tab.click(tool("contact"));
+    assert.equal(await exists(zone(0, "logic", "replace")), true);
+    await tab.click(zone(0, "logic", "replace"));
+    assert.equal(await focused(), "operand");
+    await give("Start");
+    // The tool was used once.
+    assert.equal(await exists("[data-zone]"), false);
+    assert.equal((await networks())[0].logic.operand, "Start");
+  });
+
+  test("a click below an element makes a branch", async () => {
+    await put("contact", zone(0, "logic", "parallel"));
+    await give("Motor");
+    assert.deepEqual((await networks())[0].logic, {
+      kind: "parallel",
+      branches: [
+        { kind: "contact", operand: "Start" },
+        { kind: "contact", operand: "Motor" },
+      ],
     });
-    // An addressed variable has no value of its own.
-    assert.equal(await tab.read(`document.querySelector('${cell(0, "v-initial")}').disabled`), true);
   });
 
-  test("a click leaving a field is not lost", async () => {
-    await tab.click(cell(3, "v-comment"));
-    await tab.type("The lamp");
-    await tab.click(action("add-variable"));
-    assert.equal((await draft()).variables.length, 6);
-    assert.equal((await draft()).variables[3].comment, "The lamp");
-    await tab.click(`tr[data-variable="5"] button`);
-    assert.equal((await draft()).variables.length, 5);
-  });
-
-  test("builds a self-hold", async () => {
-    await tab.click(box(0, "logic"));
-    assert.deepEqual(await selected(), ["logic"]);
-    await tab.click(action("add-contact"));
-    await fill(field("operand"), "Start");
-    await side("parallel");
-    await tab.click(action("add-contact"));
-    await fill(field("operand"), "Motor");
-    await tab.click(action("group"));
-    assert.deepEqual(await selected(), ["logic.branches[0]", "logic.branches[1]"]);
-    await side("after");
-    await tab.click(action("add-contact"));
-    await fill(field("operand"), "Stop");
-    await tab.click(field("negated"));
-    await tab.click(box(0, "outputs[0]"));
-    await fill(field("target"), "Motor");
+  test("builds a self-hold, its stop contact on the wire after the branches", async () => {
+    await put("contactOff", zone(0, "logic", "after"));
+    await give("Stop");
+    await put("coil", zone(0, "outputs[0]", "retype"));
+    await give("Motor");
+    const [network] = await networks();
+    assert.equal(network.logic.items[0].kind, "parallel");
+    assert.deepEqual(network.logic.items[1], { kind: "contact", operand: "Stop", negated: true });
+    assert.equal(network.outputs[0].target, "Motor");
     assert.deepEqual(await errors(), []);
+  });
+
+  test("a drag below several elements makes one branch around them", async () => {
+    await tab.click(action("add-network"));
+    await put("contact", zone(1, "logic", "replace"));
+    await give("Start");
+    await put("contact", zone(1, "logic", "after"));
+    await give("Stop");
+    await tab.click(tool("contact"));
+    await tab.drag(
+      zone(1, "logic.items[0]", "parallel"),
+      zone(1, "logic.items[1]", "parallel"),
+    );
+    await give("Lamp");
+    const { logic } = (await networks())[1];
+    assert.equal(logic.kind, "parallel");
+    assert.equal(logic.branches[0].items.length, 2);
+    assert.equal(logic.branches[1].operand, "Lamp");
+    await tab.click(`[data-network="1"] [data-action="rung"]`);
+    await tab.click(action("network-remove"));
+    assert.equal((await networks()).length, 1);
   });
 
   test("builds a timer in a second network", async () => {
     await tab.click(action("add-network"));
-    await tab.click(box(1, "logic"));
-    await tab.click(action("add-contact"));
-    await fill(field("operand"), "Motor");
+    await put("contact", zone(1, "logic", "replace"));
+    await give("Motor");
     await choose(`[data-field="blockType"]`, "TON");
-    await tab.click(action("add-block"));
-    await fill(field("pin:PT"), "Delay");
-    // An output of the block into a variable that does not exist yet.
+    await put("block", zone(1, "logic", "after"));
+    await fill(field("pin:PT"), "2000");
+    // An output of the block into a variable that does not exist yet: it is offered.
     await fill(field("pin:ET"), "Elapsed");
-    assert.equal((await errors()).length, 2);
     await tab.click(action("declare-Elapsed"));
-    await choose(cell(5, "v-type"), "TIME");
-    await tab.click(box(1, "outputs[0]"));
-    await fill(field("target"), "Lamp");
+    await tab.click(action("close"));
+    await put("coil", zone(1, "outputs[0]", "retype"));
+    await give("Lamp");
     assert.deepEqual(await errors(), []);
+    assert.deepEqual((await draft()).variables.at(-1), { name: "Elapsed", type: "TIME" });
   });
 
   test("what was built in the browser runs on the engine", async () => {
@@ -171,58 +210,161 @@ describe("ladder editor in a browser", { skip: missing }, () => {
     );
   });
 
-  test("an error is marked on its element and leads to it", async () => {
-    await tab.click(box(0, "logic.items[1]"));
-    await fill(field("operand"), "Nothing");
-    assert.equal((await errors()).length, 1);
+  test("a second output is put under the first", async () => {
+    await put("set", zone(1, "outputs[0]", "newOutput"));
+    await give("%Q0");
+    assert.equal((await networks())[1].outputs[1].kind, "set");
+    await tab.key("z", true);
+    await tab.key("z", true);
+    assert.equal((await networks())[1].outputs.length, 1);
+  });
+
+  test("a double click opens the element; Escape leaves it as it was", async () => {
+    await tab.doubleClick(box(1, "logic.items[0]"));
+    assert.equal(await valueOf(field("operand")), "Motor");
+    await write("Start");
+    await tab.key("Escape");
+    assert.equal(await exists(".popover"), false);
+    assert.equal((await networks())[1].logic.items[0].operand, "Motor");
+    await tab.doubleClick(box(1, "logic.items[0]"));
+    await tab.click(field("negated"));
+    await tab.click(action("close"));
+    assert.equal((await networks())[1].logic.items[0].negated, true);
+    await tab.click(action("undo"));
+  });
+
+  test("a click elsewhere keeps what was typed", async () => {
+    await tab.doubleClick(box(1, "logic.items[0]"));
+    await write("Start");
+    await tab.click(box(0, "outputs[0]"));
+    assert.equal(await exists(".popover"), false);
+    assert.equal((await networks())[1].logic.items[0].operand, "Start");
+    await tab.click(action("undo"));
+  });
+
+  // The form must never move to the element that takes the place of its own.
+  test("deleting or taking back closes the form", async () => {
+    const first = box(0, "logic.items[0].branches[0]");
+    await tab.doubleClick(first);
+    await tab.click(action("remove"));
+    assert.equal(await exists(".popover"), false);
+    await tab.click(action("undo"));
+    await put("contact", zone(0, "logic.items[1]", "before"));
+    assert.equal(await exists(".popover"), true);
+    await tab.click(action("undo"));
+    assert.equal(await exists(".popover"), false);
+    assert.equal((await networks())[0].logic.items.length, 2);
+  });
+
+  test("a button creates the name it shows, and no other", async () => {
+    await tab.doubleClick(box(0, "logic.items[1]"));
+    await write("Ghost");
+    await tab.key("Tab");
+    await tab.click(field("operand"));
+    await write("Other");
+    await tab.click(action("declare-Ghost"));
+    const names = (await draft()).variables.map((v: any) => v.name);
+    assert.equal(names.includes("Other"), false);
+    assert.equal(await exists(action("declare-Other")), true);
+    // The line holds the whole form, without a scroll of its own.
     assert.equal(
-      await tab.read(`document.querySelector('${box(0, "logic.items[1]")}').classList.contains("error")`),
+      await tab.read(`(() => {
+        const body = document.querySelector(".popover").closest(".body");
+        return body.scrollHeight <= body.clientHeight + 1
+          && getComputedStyle(body).overflowX === "auto";
+      })()`),
       true,
     );
-    await tab.click(box(1, "outputs[0]"));
-    await tab.click(".errors li button");
-    assert.deepEqual(await selected(), ["logic.items[1]"]);
+    await tab.key("Escape");
+    // The two names typed.
+    await tab.click(action("undo"));
     await tab.click(action("undo"));
     assert.deepEqual(await errors(), []);
   });
 
-  test("a name that is refused says why and changes nothing", async () => {
+  test("a drag between unrelated places changes nothing and keeps the tool", async () => {
     const before = await draft();
-    await fill(cell(1, "v-name"), "start");
-    assert.match(await tab.read(`document.querySelector(".refused").textContent`), /name/i);
+    await tab.click(tool("contact"));
+    await tab.drag(zone(0, "outputs[0]", "condition"), zone(0, "logic.items[1]", "parallel"));
     assert.deepEqual(await draft(), before);
+    assert.equal(await exists("[data-zone]"), true);
+    await tab.key("Escape");
   });
 
-  // A field must never show other than what the program holds.
-  test("a field left by Enter shows what is kept", async () => {
-    await tab.click(cell(1, "v-name"));
-    await tab.read(`document.activeElement.select()`);
-    await tab.type("START");
-    await tab.key("Enter");
-    assert.equal(await valueOf(cell(1, "v-name")), "Stop");
-    await tab.click(cell(1, "v-address"));
-    await tab.read(`document.activeElement.select()`);
-    await tab.type("%i1");
-    await tab.key("Enter");
-    assert.equal(await valueOf(cell(1, "v-address")), "%I1");
-    // The type of a point follows its address.
-    assert.equal(await tab.read(`document.querySelector('${cell(1, "v-type")}').disabled`), true);
+  test("on the page of the board, keys change nothing", async () => {
+    const before = await draft();
+    await tab.click(page("board"));
+    await tab.key("z", true);
+    assert.deepEqual(await draft(), before);
+    await tab.click(`[data-section="0"]`);
   });
 
-  test("the keyboard deletes, takes back and makes again", async () => {
-    await tab.click(box(0, "logic.items[1]"));
-    await tab.key("Delete");
-    assert.equal((await draft()).programs[0].networks[0].logic.kind, "parallel");
-    await tab.key("z", true);
-    assert.equal((await draft()).programs[0].networks[0].logic.kind, "series");
-    await tab.key("y", true);
-    assert.equal((await draft()).programs[0].networks[0].logic.kind, "parallel");
-    await tab.key("z", true);
-    await tab.key("Z", true, true);
-    assert.equal((await draft()).programs[0].networks[0].logic.kind, "parallel");
+  test("keys choose the tools, and Escape gives them back", async () => {
+    await tab.key("c");
+    assert.equal(await exists("[data-zone]"), true);
+    assert.equal(
+      await tab.read(`document.querySelector('${tool("contact")}').getAttribute("aria-pressed")`),
+      "true",
+    );
+    await tab.key("Escape");
+    assert.equal(await exists("[data-zone]"), false);
+  });
+
+  test("an error is marked, listed, and leads to its element", async () => {
+    await tab.doubleClick(box(0, "logic.items[0].branches[0]"));
+    await give("Nothing");
+    assert.equal((await errors()).length, 1);
+    assert.equal(
+      await tab.read(
+        `document.querySelector('${box(0, "logic.items[0].branches[0]")}').classList.contains("error")`,
+      ),
+      true,
+    );
+    await tab.click(page("variables"));
+    await tab.click(".errors li button");
+    assert.equal(await exists(`${box(0, "logic.items[0].branches[0]")}.selected`), true);
     await tab.click(action("undo"));
-    assert.equal((await draft()).programs[0].networks[0].logic.kind, "series");
+    assert.deepEqual(await errors(), []);
+  });
+
+  test("a rung is moved and removed from its number", async () => {
+    await tab.click(`[data-network="1"] [data-action="rung"]`);
+    await tab.click(action("network-up"));
+    assert.equal((await networks())[0].logic.items[1].type, "TON");
+    await tab.click(action("undo"));
+    await tab.click(action("add-network"));
+    await tab.click(`[data-network="2"] [data-action="rung"]`);
+    await tab.click(action("network-remove"));
+    assert.equal((await networks()).length, 2);
+  });
+
+  test("sections are added, renamed and removed in the tree", async () => {
+    await tab.click(action("add-program"));
+    await fill(`[data-field="program-name"]`, "Lamps");
+    assert.deepEqual(
+      (await draft()).programs.map((p: any) => p.name),
+      ["Main", "Lamps"],
+    );
+    await tab.click(action("remove-program"));
+    assert.equal((await draft()).programs.length, 1);
+  });
+
+  test("a name that is refused says why, and the field shows what is kept", async () => {
+    await tab.click(page("variables"));
+    const before = await draft();
+    await tab.click(cell(1, "v-name"));
+    await write("start");
+    await tab.key("Enter");
+    assert.match(await tab.read(`document.querySelector(".refused").textContent`), /name/i);
     assert.equal(await valueOf(cell(1, "v-name")), "Stop");
+    assert.deepEqual(await draft(), before);
+    await tab.click(`[data-section="0"]`);
+  });
+
+  test("the board has its own page", async () => {
+    await tab.click(page("board"));
+    await tab.until(`document.body.innerText.includes("factory password")`);
+    await tab.click(`[data-section="0"]`);
   });
 
   test("keeps the program when the language changes and when loaded again", async () => {
@@ -230,7 +372,7 @@ describe("ladder editor in a browser", { skip: missing }, () => {
     const boxes = () => tab.read<number>(`document.querySelectorAll("g.box").length`);
     const count = await boxes();
     await tab.read(`document.querySelector("header button").click()`);
-    await tab.until(`document.body.innerText.includes("Variables") && document.documentElement.lang === "fr"`);
+    await tab.until(`document.documentElement.lang === "fr"`);
     assert.equal(await boxes(), count);
     await tab.read("window.loadedBefore = true");
     await tab.open(url);
@@ -244,10 +386,7 @@ describe("ladder editor in a browser", { skip: missing }, () => {
     await tab.read("window.loadedBefore = true");
     await tab.open(url);
     await tab.until(`window.loadedBefore === undefined && document.querySelector("g.box")`);
-    assert.equal(
-      await tab.read(`localStorage.getItem("${kDraft}.unreadable")`),
-      "{broken",
-    );
+    assert.equal(await tab.read(`localStorage.getItem("${kDraft}.unreadable")`), "{broken");
     assert.notEqual(await tab.read(`document.querySelector(".draft").textContent`), "");
   });
 

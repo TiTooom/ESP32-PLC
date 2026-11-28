@@ -210,11 +210,14 @@ export function remove(network: Network, selection: Selection): Edit {
 }
 
 // A new output after the selected one, or the last.
-export function addOutput(network: Network, selection: Selection | null): Edit {
+export function addOutput(
+  network: Network,
+  selection: Selection | null,
+  coil: Coil = { kind: "coil", target: "" },
+): Edit {
   const path = selection?.path;
   const index =
     path?.[0] === "outputs" ? (path[1] as number) + 1 : network.outputs.length;
-  const coil: Coil = { kind: "coil", target: "" };
   const outputs = [...network.outputs];
   outputs.splice(index, 0, coil);
   return done({ ...network, outputs }, coil);
@@ -223,13 +226,6 @@ export function addOutput(network: Network, selection: Selection | null): Edit {
 export function replace(network: Network, path: Path, node: Node): Edit {
   if (nodeAt(network, path) === undefined) return nothing(network);
   return done(set(network, path, node), node);
-}
-
-// The group or the coil that holds a place, or null at the top.
-export function enclosing(network: Network, { path }: Selection): Selection | null {
-  if (path.length < 2 || isOutput(path)) return null;
-  const place = path.slice(0, path[path.length - 1] === "when" ? -1 : -2);
-  return nodeAt(network, place) === undefined ? null : { path: place };
 }
 
 // Selects from the selected item to this one if both belong to a series, else this one.

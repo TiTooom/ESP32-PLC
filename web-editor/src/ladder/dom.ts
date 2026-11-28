@@ -1,7 +1,6 @@
 // Making elements, and bringing those on screen up to date from new ones.
 
-// A function is a handler ("onclick", "onchange", "onkeydown"); anything else, an
-// attribute.
+// A function is a handler (one of kHandlers); anything else, an attribute.
 type Properties = Record<
   string,
   string | number | boolean | undefined | null | ((event: any) => void)
@@ -52,7 +51,15 @@ export function svg(
   return element;
 }
 
-const kHandlers = ["onclick", "onchange", "onkeydown"] as const;
+const kHandlers = [
+  "onclick",
+  "ondblclick",
+  "onchange",
+  "onkeydown",
+  "onpointerdown",
+  "onpointerup",
+  "onsubmit",
+] as const;
 
 // Makes the element on screen look like the new one, keeping it and its children where
 // they can be: the focus, and a click under way, stay. Two elements that differ in tag or

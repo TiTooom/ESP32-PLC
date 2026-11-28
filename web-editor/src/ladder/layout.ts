@@ -4,7 +4,7 @@ import type { Element, Network } from "../model/project.ts";
 import type { Node, Path } from "./edit.ts";
 
 export const kRow = 64; // height of a line; its wire runs in the middle
-const kGap = 12; // between a vertical wire and what it joins
+export const kGap = 12; // between a vertical wire and what it joins
 const kPinLine = 18; // of a named pin of a block
 const kWidths = { contact: 120, compare: 140, block: 176, wire: 120, coil: 120 };
 
@@ -29,6 +29,7 @@ export interface Wire {
 
 // The room a series or a parallel takes, to show it selected.
 export interface Group {
+  kind: "series" | "parallel";
   path: Path;
   x: number;
   y: number;
@@ -39,6 +40,8 @@ export interface Group {
 export interface Drawing {
   width: number;
   height: number;
+  logicWidth: number;
+  reach: number; // where the free wire after the logic ends, on the first line
   boxes: Box[];
   wires: Wire[];
   groups: Group[];
@@ -97,7 +100,7 @@ function place(drawing: Drawing, element: Element, path: Path, x: number, y: num
         place(drawing, item, [...path, "items", i], left, y);
         left += size(item).w;
       });
-      drawing.groups.push({ path, x, y, w, h });
+      drawing.groups.push({ kind: "series", path, x, y, w, h });
       break;
     }
     case "parallel": {
@@ -116,7 +119,7 @@ function place(drawing: Drawing, element: Element, path: Path, x: number, y: num
       wire(drawing, right, line, x + w, line);
       wire(drawing, left, line, left, last);
       wire(drawing, right, line, right, last);
-      drawing.groups.push({ path, x, y, w, h });
+      drawing.groups.push({ kind: "parallel", path, x, y, w, h });
       break;
     }
     default:
@@ -126,8 +129,16 @@ function place(drawing: Drawing, element: Element, path: Path, x: number, y: num
 
 // minWidth: the coils move right to reach it.
 export function layout(network: Network, minWidth = 0): Drawing {
-  const drawing: Drawing = { width: 0, height: 0, boxes: [], wires: [], groups: [] };
   const logic = size(network.logic);
+  const drawing: Drawing = {
+    width: 0,
+    height: 0,
+    logicWidth: logic.w,
+    reach: 0,
+    boxes: [],
+    wires: [],
+    groups: [],
+  };
   place(drawing, network.logic, ["logic"], 0, 0);
 
   // The outputs hang from a vertical wire after the logic, each with its condition.
@@ -136,6 +147,7 @@ export function layout(network: Network, minWidth = 0): Drawing {
     output.when === undefined ? 0 : size(output.when).w,
   );
   const coil = Math.max(bus + Math.max(0, ...conditions), minWidth - kWidths.coil);
+  drawing.reach = network.outputs[0]!.when === undefined ? coil : bus;
   wire(drawing, logic.w, lineOf(0), bus, lineOf(0));
   let top = 0;
   let last = lineOf(0);
@@ -157,7 +169,9 @@ export function layout(network: Network, minWidth = 0): Drawing {
       h: kRow,
       line: last,
     });
-    top += height;
+    // A condition keeps room under it for a branch, apart from the next output.
+    const branch = output.when !== undefined && i < network.outputs.length - 1;
+    top += height + (branch ? kRow / 2 : 0);
   });
   wire(drawing, bus, lineOf(0), bus, last);
 

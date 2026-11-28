@@ -81,6 +81,7 @@ describe("page in a browser", { skip: missing }, () => {
     await submit({ password: kPassword, repeated: kPassword });
     await heading("Board on the PC");
     await shows("Stopped");
+    await tab.click(`[data-page="board"]`);
     await shows("factory password");
     assert.equal(await tab.read('document.querySelectorAll("input[type=password]").length'), 0);
     assert.equal(await tab.read("localStorage.getItem('plc.token')"), null);

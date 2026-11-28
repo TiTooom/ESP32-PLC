@@ -56,7 +56,7 @@ function openEditor(board: BoardInfo, catalog: BlockType[]): EditorView {
   });
 }
 
-function programEditor(board: BoardInfo, catalog: BlockType[], wanted: Language): HTMLElement {
+function programEditor(board: BoardInfo, catalog: BlockType[], wanted: Language): EditorView {
   const key = JSON.stringify([board, catalog]);
   if (shown?.key !== key) {
     shown?.view.close();
@@ -66,7 +66,7 @@ function programEditor(board: BoardInfo, catalog: BlockType[], wanted: Language)
     shown.view.draw(wanted);
     shown.language = wanted;
   }
-  return shown.view.element;
+  return shown.view;
 }
 
 const flow = new Flow(new Client((path, init) => fetch(path, init), token), render);

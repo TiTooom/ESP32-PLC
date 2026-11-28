@@ -47,7 +47,7 @@ h2 {
   font-size: 1.25rem;
 }
 
-section:not(.home),
+section:not(.home, .errors),
 .card {
   box-sizing: border-box;
   max-width: 30rem;
@@ -60,21 +60,6 @@ section:not(.home),
 }
 
 .home {
-  margin: 0 1rem;
-}
-
-/* The card of the board leaves the height to the editor. */
-.home .card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1.5rem;
-  max-width: none;
-  margin: 1rem 0;
-  padding: 0.75rem 1rem;
-}
-
-.home .card > * {
   margin: 0;
 }
 
@@ -146,19 +131,18 @@ footer {
   font-size: 0.875rem;
 }
 
-/* The ladder editor */
+/* The ladder editor: the project on the left, the page chosen there, the errors below. */
 
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+.editor {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas: "top top" "tree work" "tree errors";
+  min-height: calc(100vh - 7.5rem);
 }
 
-.bar h3 {
-  margin: 0;
-  font-size: 1rem;
+.editor > div:first-child {
+  display: contents;
 }
 
 .editor input,
@@ -176,145 +160,334 @@ footer {
 }
 
 .editor button {
-  padding: 0.25rem 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+}
+
+.editor button:hover:not(:disabled) {
+  border-color: var(--line);
 }
 
 .editor button:disabled {
+  opacity: 0.35;
   cursor: default;
 }
 
-.editor .refused {
-  min-height: 1.5em;
-  margin: 0;
+.editor button[aria-pressed="true"],
+.editor button[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
-.draft:empty {
+.icon path {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.icon text {
+  fill: currentColor;
+  font: bold 9px system-ui, sans-serif;
+}
+
+.top {
+  grid-area: top;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.25rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  font-size: 0.875rem;
+}
+
+.top .local {
+  margin-left: auto;
+  opacity: 0.7;
+}
+
+.top .state {
+  padding: 0 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  font-weight: bold;
+}
+
+.top span:empty {
   display: none;
 }
 
-fieldset {
+.tree {
+  grid-area: tree;
   display: flex;
-  gap: 0.75rem;
-  margin: 0;
-  border: 1px solid var(--line);
-  border-radius: 0.25rem;
-}
-
-fieldset label {
-  margin: 0;
-}
-
-.columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 18rem;
-  align-items: start;
-  gap: 1rem;
-}
-
-@media (max-width: 60rem) {
-  .columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-article,
-.panel {
-  margin-bottom: 0.75rem;
-  padding: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border-right: 1px solid var(--line);
   background: var(--card);
 }
 
-.panel {
+.tree .head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: bold;
+}
+
+.tree ul {
+  margin: 0 0 0.5rem;
+  padding: 0 0 0 0.5rem;
+  list-style: none;
+}
+
+.tree li {
+  display: flex;
+  align-items: center;
+}
+
+.editor .tree li > input {
+  min-width: 0;
+  flex: 1;
+  border-color: var(--accent);
+}
+
+.editor .tree li > button {
+  flex: 1;
+  justify-content: flex-start;
+}
+
+.tree li.faulty::after {
+  content: "●";
+  color: var(--warn);
+}
+
+.work,
+.board-page {
+  grid-area: work;
+  min-width: 0;
+}
+
+.palette {
   position: sticky;
-  top: 0.5rem;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--back);
 }
 
-.panel input:not([type="checkbox"]),
-.panel select {
-  display: block;
-  width: 100%;
-  margin-top: 0.25rem;
+.palette .gap {
+  width: 0.75rem;
 }
 
-.panel .line input {
-  margin-right: 0.5rem;
+.palette .hint {
+  margin-left: 0.75rem;
+  font-size: 0.8rem;
+  opacity: 0.7;
 }
 
-.drawing {
+.rung {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 2.5rem;
+  padding: 0.25rem 0;
+  border-right: 1px solid var(--line);
+  background: var(--card);
+}
+
+.rung .body {
+  min-width: 0;
+  padding: 0.25rem 0.75rem;
   overflow-x: auto;
 }
 
-svg {
+.editor .comment {
+  width: 100%;
+  border-color: transparent;
+  background: transparent;
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+.editor .comment:hover,
+.editor .comment:focus {
+  border-color: var(--line);
+}
+
+.sheet {
+  position: relative;
+  width: max-content;
+}
+
+.popover {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 15rem;
+  padding: 0.6rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--card);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 30%);
+  font-size: 0.875rem;
+}
+
+.popover label {
+  margin: 0;
+}
+
+.editor .popover input:not([type="checkbox"]),
+.editor .popover select {
+  display: block;
+  width: 100%;
+}
+
+.popover .line input {
+  margin-right: 0.5rem;
+}
+
+.declares:empty {
+  display: none;
+}
+
+.editor .popover .declare {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.editor .popover .ok {
+  align-self: flex-end;
+  padding: 0.25rem 1rem;
+  border-color: var(--accent);
+}
+
+.editor .more {
+  margin: 0.5rem;
+  border: 1px dashed var(--line);
+}
+
+.work svg:not(.icon) {
   display: block;
 }
 
-svg line,
-svg path {
+.sheet line,
+.sheet path {
   stroke: var(--ink);
   stroke-width: 1.5;
   fill: none;
 }
 
-svg .symbol {
+.sheet .symbol {
   stroke-width: 2;
 }
 
-svg rect.symbol {
+.sheet rect.symbol {
   stroke: var(--ink);
   fill: var(--card);
 }
 
-svg text {
+.sheet text {
   fill: var(--ink);
   font: 13px system-ui, sans-serif;
+  user-select: none;
 }
 
-svg text.address,
-svg text.type {
+.sheet text.address,
+.sheet text.type {
   font-size: 11px;
   opacity: 0.75;
 }
 
-svg text.mark,
-svg text.type {
+.sheet text.mark,
+.sheet text.type {
   font-weight: bold;
 }
 
-svg .box {
+.sheet .box {
   cursor: pointer;
 }
 
-svg .hit {
+.sheet .hit {
   fill: transparent;
   stroke: none;
 }
 
-svg .box:hover .hit {
+.sheet .box:hover .hit {
   stroke: var(--line);
 }
 
-svg .box.selected .hit {
+.sheet .box.selected .hit {
   fill: var(--accent);
   fill-opacity: 0.18;
   stroke: var(--accent);
 }
 
-svg .box.error .hit {
+.sheet .box.error .hit {
   stroke: var(--warn);
   stroke-width: 2;
   stroke-dasharray: 4 3;
 }
 
-svg .group {
+.sheet .group {
   fill: none;
   stroke: var(--accent);
   stroke-dasharray: 6 4;
   pointer-events: none;
 }
 
+/* A point where the element would go; the room around it lights up under the pointer. */
+.sheet .zone {
+  cursor: copy;
+  outline: none;
+}
+
+.sheet .zone rect {
+  fill: transparent;
+  stroke: none;
+}
+
+.sheet .zone circle {
+  fill: var(--accent);
+  stroke: var(--back);
+  stroke-width: 1.5;
+}
+
+.sheet .zone-parallel circle,
+.sheet .zone-newOutput circle {
+  fill: var(--back);
+  stroke: var(--accent);
+}
+
+.sheet .zone:hover rect,
+.sheet .zone:focus-visible rect {
+  fill: var(--accent);
+  fill-opacity: 0.25;
+  stroke: var(--accent);
+}
+
 .variables {
+  padding: 0.75rem;
   overflow-x: auto;
 }
 
@@ -325,20 +498,36 @@ table {
 
 th,
 td {
-  padding: 0.25rem;
+  padding: 0.2rem 0.25rem;
   border-bottom: 1px solid var(--line);
   text-align: left;
 }
 
+.errors {
+  grid-area: errors;
+  box-sizing: border-box;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  max-width: none;
+  max-height: 9rem;
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  overflow: auto;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--card);
+}
+
 .errors ul {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .editor .errors button {
-  margin-bottom: 0.25rem;
-  border-color: var(--line);
-  background: transparent;
   color: var(--warn);
+  font-size: 0.875rem;
   text-align: left;
 }

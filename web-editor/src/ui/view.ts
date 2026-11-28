@@ -1,6 +1,7 @@
 // Draws the screens. Every text goes in as text, never as markup: some come from the board.
 import type { BoardInfo } from "../api/client.ts";
 import type { BlockType } from "../compiler/catalog.ts";
+import type { EditorView } from "../ladder/view.ts";
 import type { Screen } from "./flow.ts";
 import { text } from "./text.ts";
 import type { Language, TextKey } from "./text.ts";
@@ -19,7 +20,7 @@ export type ProgramEditor = (
   board: BoardInfo,
   catalog: BlockType[],
   language: Language,
-) => HTMLElement;
+) => EditorView;
 
 type Words = (key: TextKey, values?: Record<string, string | number>) => string;
 // Brings a drawn screen up to date without drawing it again: fields keep their content.
@@ -104,9 +105,9 @@ function home(
   say: Words,
   actions: Actions,
   section: HTMLElement,
-  editorOf: (board: BoardInfo, catalog: BlockType[]) => HTMLElement,
+  editorOf: (board: BoardInfo, catalog: BlockType[]) => EditorView,
 ): Update {
-  // A card about the board, then the editor.
+  // The editor, which shows the card about the board on one of its pages.
   section.className = "home";
   const card = element("div", "", { class: "card" });
   const place = element("div");
@@ -130,7 +131,7 @@ function home(
   const unverified = warning();
   const leave = button(say("logOut"), actions.logOut);
   card.append(title, stale, list, factory, unverified, leave);
-  section.append(card, place);
+  section.append(place);
 
   return (screen, busy) => {
     if (screen.name !== "home") return;
@@ -145,7 +146,9 @@ function home(
     write(unverified, board.verified ? "" : say("notVerified"));
     leave.disabled = busy;
     const editor = editorOf(board, screen.catalog);
-    if (place.firstChild !== editor) place.replaceChildren(editor);
+    const word = screen.stale ? say("noAnswer") : status === null ? "" : say(status.state);
+    editor.show(card, word, screen.stale || status?.state === "FAULT");
+    if (place.firstChild !== editor.element) place.replaceChildren(editor.element);
   };
 }
 
@@ -154,7 +157,7 @@ function draw(
   screen: Screen,
   actions: Actions,
   section: HTMLElement,
-  program: (board: BoardInfo, catalog: BlockType[]) => HTMLElement,
+  program: (board: BoardInfo, catalog: BlockType[]) => EditorView,
 ): Update {
   switch (screen.name) {
     case "create":

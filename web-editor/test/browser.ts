@@ -33,9 +33,12 @@ export interface Tab {
   until(expression: string): Promise<void>;
   // Presses the mouse in the middle of an element, which must be what shows there.
   click(selector: string): Promise<void>;
+  doubleClick(selector: string): Promise<void>;
+  // Presses the mouse on an element and releases it on another.
+  drag(from: string, to: string): Promise<void>;
   // Types into the element that has the focus.
   type(words: string): Promise<void>;
-  // "Tab", "Enter", "Delete", or a letter with the Control key.
+  // "Tab", "Enter", "Escape", "Delete", or a letter, with the Control key or not.
   key(name: string, control?: boolean, shift?: boolean): Promise<void>;
   close(): Promise<void>;
 }
@@ -133,6 +136,29 @@ export async function startBrowser(language = "en-US"): Promise<Tab> {
     return result.value as T;
   }
 
+  // The middle of an element, which must be what shows there.
+  function middle(selector: string): Promise<{ x: number; y: number }> {
+    const shown = selector.replace(/["`\\]/g, " ");
+    return read(`(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (element === null) throw new Error("no element ${shown}");
+      element.scrollIntoView({ block: "center", inline: "center" });
+      const box = element.getBoundingClientRect();
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      if (!element.contains(document.elementFromPoint(x, y))) {
+        throw new Error("covered ${shown}");
+      }
+      return { x, y };
+    })()`);
+  }
+
+  async function mouse(types: string[], at: { x: number; y: number }, clickCount = 1) {
+    for (const type of types) {
+      await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount });
+    }
+  }
+
   return {
     complaints,
     requests,
@@ -155,27 +181,23 @@ export async function startBrowser(language = "en-US"): Promise<Tab> {
       throw new Error(`never true: ${expression}\n${shown}\n${last ?? ""}`);
     },
     async click(selector) {
-      const { x, y } = await read<{ x: number; y: number }>(`(() => {
-        const element = document.querySelector(${JSON.stringify(selector)});
-        if (element === null) throw new Error("no element ${selector.replace(/["`\\]/g, " ")}");
-        element.scrollIntoView({ block: "center", inline: "center" });
-        const box = element.getBoundingClientRect();
-        const x = box.x + box.width / 2;
-        const y = box.y + box.height / 2;
-        if (!element.contains(document.elementFromPoint(x, y))) {
-          throw new Error("covered ${selector.replace(/["`\\]/g, " ")}");
-        }
-        return { x, y };
-      })()`);
-      for (const type of ["mousePressed", "mouseReleased"]) {
-        await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-      }
+      await mouse(["mousePressed", "mouseReleased"], await middle(selector));
+    },
+    async doubleClick(selector) {
+      const at = await middle(selector);
+      await mouse(["mousePressed", "mouseReleased"], at);
+      await mouse(["mousePressed", "mouseReleased"], at, 2);
+    },
+    async drag(from, to) {
+      await mouse(["mousePressed"], await middle(from));
+      const end = await middle(to);
+      await mouse(["mouseMoved", "mouseReleased"], end);
     },
     async type(words) {
       await send("Input.insertText", { text: words });
     },
     async key(name, control = false, shift = false) {
-      const codes: Record<string, number> = { Tab: 9, Enter: 13, Delete: 46 };
+      const codes: Record<string, number> = { Tab: 9, Enter: 13, Escape: 27, Delete: 46 };
       const event = {
         key: name,
         windowsVirtualKeyCode: codes[name] ?? name.toUpperCase().charCodeAt(0),

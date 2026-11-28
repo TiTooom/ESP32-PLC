@@ -5,8 +5,10 @@ import { pathText } from "./edit.ts";
 import type { Path } from "./edit.ts";
 import { kRow } from "./layout.ts";
 import type { Box, Drawing } from "./layout.ts";
+import { kSpare } from "./zones.ts";
+import type { Zone } from "./zones.ts";
 
-const kMargin = 4; // around the drawing, so that outlines are whole
+export const kMargin = 4; // around the drawing, so that outlines are whole
 const kShown = 15; // characters of a name in the room of a contact
 
 export interface Marks {
@@ -14,6 +16,16 @@ export interface Marks {
   wrong(path: Path): boolean; // an error is on this box
   address(operand: string): string; // of the variable it names, or ""
   pick(path: Path, range: boolean): void;
+  open(path: Path): void; // to type its names
+}
+
+// The places offered to the tool in hand.
+export interface Offer {
+  zones: Zone[];
+  label(zone: Zone): string;
+  press(zone: Zone): void;
+  start(zone: Zone): void; // of a drag
+  end(zone: Zone): void; // where the mouse is released
 }
 
 const words = (operand: Operand) =>
@@ -116,9 +128,37 @@ function describe(box: Box): string {
   return `${node.kind} ${words(node.target)}`;
 }
 
-export function drawNetwork(drawing: Drawing, marks: Marks): SVGElement {
+// A key that stands for a click.
+const pressed = (event: KeyboardEvent) => event.key === "Enter" || event.key === " ";
+
+function offered(offer: Offer, zone: Zone): SVGElement {
+  const { x, y, w, h, place, path } = zone;
+  const room = svg("rect", { x, y, width: w, height: h, rx: 4 });
+  const point = svg("circle", { cx: zone.at.x, cy: zone.at.y, r: 4.5 });
+  return svg("g", {
+    class: `zone zone-${place}`,
+    "data-zone": `${pathText(path)}|${place}`,
+    tabindex: 0,
+    role: "button",
+    "aria-label": offer.label(zone),
+    onclick: () => offer.press(zone),
+    onpointerdown: (event: Event) => {
+      event.preventDefault(); // no selection of text while dragging
+      offer.start(zone);
+    },
+    onpointerup: () => offer.end(zone),
+    onkeydown: (event: KeyboardEvent) => {
+      if (!pressed(event)) return;
+      event.preventDefault();
+      offer.press(zone);
+    },
+  }, room, point);
+}
+
+export function drawNetwork(drawing: Drawing, marks: Marks, offer: Offer | null): SVGElement {
   const width = drawing.width + 2 * kMargin;
-  const height = drawing.height + 2 * kMargin;
+  // The room below is always there: choosing a tool moves nothing.
+  const height = drawing.height + kSpare + 2 * kMargin;
   const outlines = drawing.groups
     .filter((group) => marks.selected(group.path))
     .map((group) => frame(group.x + 2, group.y + 2, group.w - 4, group.h - 4, "group"));
@@ -136,10 +176,12 @@ export function drawNetwork(drawing: Drawing, marks: Marks): SVGElement {
         "aria-label": describe(box),
         "aria-pressed": marks.selected(box.path) ? "true" : "false",
         onclick: (event: MouseEvent) => marks.pick(box.path, event.shiftKey),
+        ondblclick: () => marks.open(box.path),
         onkeydown: (event: KeyboardEvent) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
+          if (!pressed(event)) return;
           event.preventDefault();
-          marks.pick(box.path, event.shiftKey);
+          if (event.key === "Enter") marks.open(box.path);
+          else marks.pick(box.path, event.shiftKey);
         },
       },
       frame(box.x + 3, box.y + 3, box.w - 6, box.h - 6, "hit"),
@@ -149,8 +191,10 @@ export function drawNetwork(drawing: Drawing, marks: Marks): SVGElement {
   return svg(
     "svg",
     { width, height, viewBox: `${-kMargin} ${-kMargin} ${width} ${height}` },
-    ...drawing.wires.map((wire) => line(wire.x1, wire.y1, wire.x2, wire.y2)),
-    ...outlines,
-    ...boxes,
+    // In groups of their own: a change of the outlines leaves each box where it is.
+    svg("g", {}, ...drawing.wires.map((wire) => line(wire.x1, wire.y1, wire.x2, wire.y2))),
+    svg("g", {}, ...outlines),
+    svg("g", {}, ...boxes),
+    svg("g", {}, ...(offer === null ? [] : offer.zones.map((zone) => offered(offer, zone)))),
   );
 }

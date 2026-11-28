@@ -57,7 +57,7 @@ function buildSelfHold(): Editor {
   name(edited, ["logic"], "Start");
   edited.add("contact", "parallel");
   name(edited, ["logic", "branches", 1], "Motor");
-  edited.selectGroup();
+  edited.select(0, ["logic"]);
   edited.add("contact", "after");
   name(edited, ["logic", "items", 1], "Stop");
   edited.change({ ...(edited.node() as Contact), negated: true });
@@ -159,7 +159,6 @@ describe("editor", () => {
     const { edited, saved } = editor();
     edited.add("contact", "after");
     edited.remove();
-    edited.selectGroup();
     assert.deepEqual(saved, []);
   });
 
@@ -219,6 +218,24 @@ describe("editor", () => {
     assert.deepEqual(saved, []);
     assert.equal(edited.canUndo, false);
     assert.equal(selected(edited), "outputs[0]");
+  });
+
+  test("a drag between places of different lines does nothing", () => {
+    const { edited, saved } = editor();
+    edited.select(0, ["logic"]);
+    edited.add("contact", "after");
+    edited.add("contact", "after");
+    const before = edited.project;
+    const done = edited.place(
+      "contact",
+      0,
+      { path: ["logic", "items", 1], place: "parallel" },
+      "",
+      ["outputs", 0],
+    );
+    assert.equal(done, false);
+    assert.equal(edited.project, before);
+    assert.equal(saved.at(-1), before);
   });
 
   test("blocks take names that are free", () => {
@@ -349,7 +366,7 @@ describe("editor", () => {
           () => edited.add("compare", "parallel"),
           () => edited.addOutput(),
           () => edited.remove(),
-          () => edited.selectGroup(),
+          () => edited.deselect(),
           () => edited.addNetwork(),
           () => edited.removeNetwork(random(3)),
           () => edited.addVariable(),
