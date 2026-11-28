@@ -64,14 +64,22 @@ HttpReply WebStation::handle(const HttpRequest& received, char* reply, size_t ca
     return answer;
 }
 
-bool WebStation::connectionOpened(int socket, uint32_t localAddress, uint32_t remoteAddress)
+bool WebStation::connectionOpened(int socket, uint32_t localAddress, uint32_t remoteAddress,
+                                  int& drop)
 {
+    drop = -1;
     Origin origin = Origin::kPlant;
     guard_.lock();
     // Refused at once: a network that is not served may not hold a connection.
     const bool served = originOf(localAddress, addresses_, origin) && api_.serves(origin);
     guard_.unlock();
-    return served && connections_.open(socket, remoteAddress);
+    if (!served) {
+        unserved_.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    if (connections_.open(socket, remoteAddress, clock_.nowMs(), drop)) return true;
+    full_.fetch_add(1, std::memory_order_relaxed);
+    return false;
 }
 
 bool WebStation::openLive(const HttpRequest& received)

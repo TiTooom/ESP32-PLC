@@ -18,24 +18,37 @@ class ConnectionGuard {
 public:
     static constexpr size_t kMaxSockets = 8;
 
-    // False if there is no room, or the machine holds its share.
-    bool open(int socket, uint32_t machine)
+    // False if there is no room. A machine that holds its share gives up the connection
+    // left quiet the longest, named in drop (else -1) for the server to close: one may be
+    // a connection that its machine lost without closing it.
+    bool open(int socket, uint32_t machine, uint32_t nowMs, int& drop)
     {
+        drop = -1;
         close(socket);
         Entry* free = nullptr;
+        Entry* quietest = nullptr;
         size_t held = 0;
         for (Entry& entry : entries_) {
             if (!entry.used) {
                 free = &entry;
             } else if (entry.machine == machine) {
                 ++held;
+                if (quietest == nullptr ||
+                    nowMs - entry.latestMs > nowMs - quietest->latestMs) {
+                    quietest = &entry;
+                }
             }
         }
-        if (free == nullptr || held >= kMaxPerMachine) return false;
+        if (held >= kMaxPerMachine) {
+            drop = quietest->socket;
+            free = quietest;
+        }
+        if (free == nullptr) return false;
         *free = {};
         free->used = true;
         free->socket = socket;
         free->machine = machine;
+        free->latestMs = nowMs;
         return true;
     }
 

@@ -5,7 +5,7 @@ PLC engine and drivers (PlatformIO project).
 ## Status
 
 - `lib/core/`: engine core, no Arduino code. Tested on a PC only:
-  `pio test -e native` passes (1232 tests with the drivers, services and components). It contains:
+  `pio test -e native` passes (1241 tests with the drivers, services and components). It contains:
   - types, CRC-32, block registry, program validation against
     [docs/program-format.md](../docs/program-format.md), memory image, virtual machine;
   - the nine standard blocks (TON, TOF, TP, CTU, CTD, R_TRIG, F_TRIG, SR, RS);
@@ -28,7 +28,7 @@ PLC engine and drivers (PlatformIO project).
   [login](../docs/access.md) and the routes of the [web API](../docs/api.md). Tested on
   a PC.
 - `lib/esp32/`: pins, I2C bus, clock, flash storage, watchdog, tasks, component
-  resources, cryptography, Wi-Fi, Ethernet and web server of an ESP32. Compiled only.
+  resources, cryptography, Wi-Fi, Ethernet and web server of an ESP32.
 - `components/`: [components](../docs/components.md), one folder each: the template and
   the SHT3x sensor.
 - `scripts/`: [board profiles](../docs/board-profile.md). `board_profile.py` checks
@@ -43,7 +43,12 @@ PLC engine and drivers (PlatformIO project).
   out of 320 KB, of which the controller takes about 90 KB, and about 1.1 MB of flash.
   The web adds 64 KB of buffers at start-up, in external RAM when the board has it. What
   the radio and the server use while running has not been measured.
-- Nothing has been run on a board. `pio run` compiles for the two board environments.
+- Tried on an ESP32-S3-DevKitC-1 only, with nothing wired: access point, password,
+  program upload, run and stop, live values, project, automatic start, reset by button.
+  With a small program and 150 status requests: scan of 0.4 ms at most, 10.03 ms at most
+  between two starts. Not tried: Ethernet, Wi-Fi station, real inputs and outputs,
+  components, retained values, the Waveshare board. `pio run` compiles for the two board
+  environments.
 
 Pinned platform: pioarduino 55.03.311 (Arduino-ESP32 3.3.11).
 
@@ -63,7 +68,7 @@ From this folder:
 
 ```sh
 pio run                                        # build for the default board
-pio run -e esp32_s3_devkitc_1_n16r8 -t upload  # flash the board (not tried yet)
+pio run -e esp32_s3_devkitc_1_n16r8 -t upload  # flash the board
 pio test -e native                             # host tests (tests are in ../tests)
 ```
 

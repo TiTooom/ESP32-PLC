@@ -20,6 +20,7 @@
 #include <plc/program_upload.h>
 #include <plc/relay_storage.h>
 #include <plc/scan_mailbox.h>
+#include <plc/station_settings.h>
 #include <plc/system.h>
 #include <plc/web.h>
 
@@ -128,6 +129,8 @@ private:
     void putProject(Context& context);
     void getNetwork(Context& context);
     void putNetwork(Context& context);
+    void getStation(Context& context);
+    void putStation(Context& context);
 
     void passwordResult(Context& context, const AuthReply& reply);
     void writeFailure(Context& context);

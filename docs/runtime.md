@@ -1,8 +1,15 @@
 # Runtime: start-up, tasks and restarts
 
 What the firmware does on a board. The logic is in `firmware/lib/core/` and
-`firmware/lib/services/` and is tested on a PC with simulated hardware. The chip code in
-`firmware/lib/esp32/` compiles only. **Nothing here has been run on a board.**
+`firmware/lib/services/` and is tested on a PC with simulated hardware. The chip code is in
+`firmware/lib/esp32/`.
+
+On an ESP32-S3-DevKitC-1, with nothing wired: start-up, run and
+stop, automatic start after the reset button, live values and the reset by BOOT button
+have been seen to work. With a small program and 150 status requests, a cycle every
+10 ms lasted 0.4 ms at most and started 0.03 ms late at most. Flash writes, made out of
+run, delayed a cycle by up to 0.2 s. One start with automatic run showed 0.4 ms of
+jitter while the radio started.
 
 ## Start-up
 
@@ -16,8 +23,12 @@ What the firmware does on a board. The logic is in `firmware/lib/core/` and
 5. The network settings are read, the interfaces start, then the web server and the web
    task.
 
-**A program does not start by itself.** Only a demonstration build starts its program,
-and only on a board that has a password: without one nobody could stop it.
+**Automatic start** is off on a new board. With it, set through the
+[API](api.md#routes), the stored program runs as soon as the board starts, after a power
+cut too, even if it had been stopped before. It applies only to a board that has a
+password: without one nobody could stop the program. After a crash or a watchdog restart
+the controller still waits in FAULT. A demonstration build starts its program in the same
+conditions.
 
 ## Tasks
 
@@ -112,4 +123,4 @@ that runs for months without a stop would come back with values that old.
 - A flash write also stalls the component tasks: a component call in progress may then
   exceed its time limit and be prepared again.
 - A demonstration program (first output follows first input) is built in only with
-  `-DPLC_DEMO_PROGRAM`, and then starts by itself.
+  `-DPLC_DEMO_PROGRAM`, and then starts by itself on a board with a password.

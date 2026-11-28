@@ -56,9 +56,10 @@ public:
     virtual void closeLive() = 0;
 
     // The four functions below take the lock themselves if they need it.
-    // A new connection; false to refuse it.
-    virtual bool connectionOpened(int socket, uint32_t localAddress,
-                                  uint32_t remoteAddress) = 0;
+    // A new connection; false to refuse it. drop: another connection to close to make
+    // room, else -1.
+    virtual bool connectionOpened(int socket, uint32_t localAddress, uint32_t remoteAddress,
+                                  int& drop) = 0;
     virtual void connectionClosed(int socket) = 0;
     // Before each read or write: false once the transfer under way has lasted too long.
     virtual bool mayTransfer(int socket) = 0;

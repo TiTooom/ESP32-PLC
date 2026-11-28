@@ -1,7 +1,8 @@
 # ADR-0008: network and web server on the chip
 
 **Date**: 2026-11-28
-**Status**: accepted. Compiled for the ESP32-S3; not run on a board.
+**Status**: accepted. On a board, the access point, the server and the live channel have
+been tried; Ethernet, the Wi-Fi station and the packet filter have not.
 
 ## Context
 The decisions about links, login and routes are portable code. The chip must open the

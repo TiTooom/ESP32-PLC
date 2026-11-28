@@ -249,7 +249,8 @@ static const Route kProtected[] = {
     {Method::kPost, "/api/run"},        {Method::kPost, "/api/stop"},
     {Method::kPost, "/api/acknowledge"}, {Method::kPut, "/api/program"},
     {Method::kGet, "/api/project"},     {Method::kPut, "/api/project"},
-    {Method::kGet, "/api/network"},     {Method::kPut, "/api/network"}};
+    {Method::kGet, "/api/network"},     {Method::kPut, "/api/network"},
+    {Method::kGet, "/api/station"},     {Method::kPut, "/api/station"}};
 
 // ---- who is answered
 
@@ -566,6 +567,38 @@ static void test_project()
     web.run(token);
     assertAnswer(web.call(Method::kPut, "/api/project", project, token), 409, "running");
     assertAnswer(web.get("/api/project", token), 200);
+}
+
+// ---- station settings
+
+static void test_automatic_start_is_chosen_through_the_api()
+{
+    Web web;
+    const std::string token = web.create();
+    assertAnswer(web.get("/api/station", token), 200, "{\"autoStart\":false}");
+    assertAnswer(web.call(Method::kPut, "/api/station", "{\"autoStart\":true}", token), 200);
+    assertAnswer(web.get("/api/station", token), 200, "{\"autoStart\":true}");
+    plc::StationSettings stored;
+    TEST_ASSERT_TRUE(plc::loadStationSettings(web.storage, stored) ==
+                     plc::SettingsSource::kStored);
+    TEST_ASSERT_TRUE(stored.autoStart);
+    for (const char* body : {"{}", "{\"autoStart\":1}", "{\"autoStart\":\"true\"}",
+                             "{\"autostart\":true}", "{\"autoStart\":true,\"more\":1}"}) {
+        assertAnswer(web.call(Method::kPut, "/api/station", body, token), 400, "bad_request");
+    }
+    // Nothing starts now: only the next start-up reads the setting.
+    web.wait(500);
+    TEST_ASSERT_TRUE(web.controller->state() == State::kStop);
+}
+
+static void test_station_settings_need_a_stopped_program()
+{
+    Web web;
+    const std::string token = web.create();
+    web.run(token);
+    assertAnswer(web.call(Method::kPut, "/api/station", "{\"autoStart\":true}", token), 409,
+                 "running");
+    assertAnswer(web.get("/api/station", token), 200, "{\"autoStart\":false}");
 }
 
 // ---- network settings
@@ -984,6 +1017,8 @@ int main()
     RUN_TEST(test_run_stop_and_acknowledge);
     RUN_TEST(test_program_upload);
     RUN_TEST(test_project);
+    RUN_TEST(test_automatic_start_is_chosen_through_the_api);
+    RUN_TEST(test_station_settings_need_a_stopped_program);
     RUN_TEST(test_network_settings_are_read_without_passwords);
     RUN_TEST(test_network_change_is_partial_and_saved);
     RUN_TEST(test_refused_network_settings_change_nothing);

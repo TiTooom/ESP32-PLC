@@ -132,6 +132,11 @@ bool Esp32WebServer::start(uint16_t clients, int core, unsigned priority, size_t
     config.global_user_ctx_free_fn = keepNothing;
     config.open_fn = &Esp32WebServer::onOpen;
     config.close_fn = &Esp32WebServer::onClose;
+    // A client that vanished without closing is found out, and its place freed.
+    config.keep_alive_enable = true;
+    config.keep_alive_idle = 10;
+    config.keep_alive_interval = 5;
+    config.keep_alive_count = 3;
     config.recv_wait_timeout = kSocketWaitS;
     config.send_wait_timeout = kSocketWaitS;
     httpd_handle_t started = nullptr;
@@ -292,10 +297,12 @@ esp_err_t Esp32WebServer::onOpen(httpd_handle_t server, int socket)
         *static_cast<Esp32WebServer*>(httpd_get_global_user_ctx(server));
     HttpRequest connection;
     addresses(socket, connection);
+    int drop = -1;
     if (!self.handler_.connectionOpened(socket, connection.localAddress,
-                                        connection.remoteAddress)) {
+                                        connection.remoteAddress, drop)) {
         return ESP_FAIL;
     }
+    if (drop >= 0) httpd_sess_trigger_close(server, drop);
     // Every byte of the connection goes through the two functions below.
     if (httpd_sess_set_recv_override(server, socket, &Esp32WebServer::onReceive) != ESP_OK ||
         httpd_sess_set_send_override(server, socket, &Esp32WebServer::onSend) != ESP_OK) {

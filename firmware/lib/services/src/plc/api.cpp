@@ -41,9 +41,9 @@ const char* typeName(ValueType type)
 const char* eventName(EventKind kind)
 {
     static const char* const kNames[] = {
-        "state",    "fault",        "program", "project",     "network",
-        "password", "loginRefused", "reset",   "confirmation"};
-    return kNames[static_cast<size_t>(kind) % 9];
+        "state",    "fault",        "program", "project",      "network",
+        "password", "loginRefused", "reset",   "confirmation", "station"};
+    return kNames[static_cast<size_t>(kind) % 10];
 }
 
 const char* reasonName(NetworkError error)
@@ -356,6 +356,8 @@ void Api::route(Context& context)
         {"/api/project", Method::kPut, Login::kNeeded, Body::kBinary, &Api::putProject},
         {"/api/network", Method::kGet, Login::kNeeded, Body::kNone, &Api::getNetwork},
         {"/api/network", Method::kPut, Login::kNeeded, Body::kJson, &Api::putNetwork},
+        {"/api/station", Method::kGet, Login::kNeeded, Body::kNone, &Api::getStation},
+        {"/api/station", Method::kPut, Login::kNeeded, Body::kJson, &Api::putStation},
     };
 
     const Request& request = context.request;
@@ -686,6 +688,8 @@ void Api::log(Context& context)
             detail = event.detail != 0 ? "done" : "failed";
         } else if (event.kind == EventKind::kConfirmation) {
             detail = event.detail != 0 ? "saved" : "failed";
+        } else if (event.kind == EventKind::kStation) {
+            detail = event.detail != 0 ? "autoStart" : "manualStart";
         }
         json.beginObject();
         json.number("ms", event.ms);
@@ -842,6 +846,35 @@ void Api::putNetwork(Context& context)
         context.accept();
     }
     wipe(&next, sizeof(next));
+}
+
+void Api::getStation(Context& context)
+{
+    StationSettings settings;
+    loadStationSettings(parts_.storage, settings);
+    JsonWriter json = context.writer();
+    json.beginObject();
+    json.boolean("autoStart", settings.autoStart);
+    json.endObject();
+    context.send(200, json);
+}
+
+void Api::putStation(Context& context)
+{
+    const FlatJson::Member* autoStart = context.body.find("autoStart");
+    if (context.body.count() != 1 || autoStart == nullptr ||
+        autoStart->type != JsonType::kBool) {
+        context.fail(400, "bad_request");
+        return;
+    }
+    StationSettings settings;
+    settings.autoStart = autoStart->flag;
+    if (saveStationSettings(parts_.storage, settings) != SettingsSave::kSaved) {
+        writeFailure(context);
+        return;
+    }
+    events_.add(context.now, EventKind::kStation, settings.autoStart ? 1 : 0);
+    context.accept();
 }
 
 bool Api::openLive(const Request& request)

@@ -2,7 +2,8 @@
 
 The contract between the web interface and the board. The routes are in
 `firmware/lib/services/` (`plc/api.h`) and are tested on a PC. The server of the chip
-(`plc/esp32_web_server.h`) compiles; **it has not been run on a board.** There is no web
+(`plc/esp32_web_server.h`) has been tried on an ESP32-S3-DevKitC-1 through its access
+point. There is no web
 page yet: the API is used by hand or by a script.
 
 ## General rules
@@ -17,8 +18,10 @@ page yet: the API is used by hand or by a script.
   `http://` followed by `Host`. No cross-origin access is granted.
 - The server answers only on the networks the web is served on
   ([network](network.md)): others are closed as soon as they connect. It keeps 4
-  connections, 3 at most for one machine; a new one takes the place of the oldest, even
-  if it is then refused. Whoever opens connections again and again can thus disturb the
+  connections, 3 at most for one machine: a further one of that machine replaces the one
+  it left quiet the longest. A client that vanished without closing is found out in about
+  25 s. When the 4 are taken, a new one takes the place of the oldest, even if it is then
+  refused. Whoever opens connections again and again can thus disturb the
   others, and slow ones delay them: the server answers one request at a time.
 - A request must arrive, and its answer leave, within 10 s each.
 - Answers are never cached (`Cache-Control: no-store`) nor framed by another page.
@@ -49,7 +52,8 @@ An error has a body `{"error": "<code>"}`.
 
 ## Trying it
 
-From a computer joined to the access point of a new board (not tried yet):
+From a computer joined to the access point of a new board (these exact commands have
+not been tried; the same requests have, from a script):
 
 ```sh
 B=http://192.168.4.1
@@ -84,6 +88,8 @@ curl -X POST -H "Authorization: Bearer $T" $B/api/stop
 | `PUT /api/project` | yes | binary, 1 to 32768 bytes | `{}` |
 | `GET /api/network` | yes | | settings, without any password |
 | `PUT /api/network` | yes | settings to change | `{}` |
+| `GET /api/station` | yes | | `autoStart` |
+| `PUT /api/station` | yes | `autoStart` (boolean) | `{}` |
 
 `POST /api/password` creates the first password. It is accepted only while the board has
 none **and** has never been configured.
@@ -102,6 +108,8 @@ match.
 
 Writing a program, the project, the settings or the password needs the program to be
 stopped.
+
+`autoStart` takes effect at the next start of the board ([runtime](runtime.md#start-up)).
 
 `GET /api/session` and `GET /api/status` do not keep a session alive, so a page that
 refreshes itself still ends it after 30 minutes of inactivity.

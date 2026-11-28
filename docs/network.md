@@ -2,8 +2,9 @@
 
 The share of the connections (`firmware/lib/core/`), the settings, the choice of the
 links and the driver that applies it (`firmware/lib/services/`) are tested on a PC. The
-Wi-Fi and Ethernet code (`firmware/lib/esp32/`) compiles only: **no connection has been
-tried on a board.** The choices behind are in [ADR-0005](adr/0005-network-access.md) and
+Wi-Fi and Ethernet code is in `firmware/lib/esp32/`. **On a board, only the access
+point and the web through it have been tried** (ESP32-S3-DevKitC-1): not Ethernet, nor
+joining a Wi-Fi network, nor the filter between networks. The choices behind are in [ADR-0005](adr/0005-network-access.md) and
 [ADR-0008](adr/0008-chip-network.md).
 
 ## Links

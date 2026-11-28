@@ -4,10 +4,13 @@ Turn an ESP32 into a **programmable logic controller**, programmed directly from
 browser.
 
 > Status: not usable yet. The engine, the board drivers, the runtime and the component
-> system are written and tested on a PC only (`pio test -e native`, 1232 tests
+> system are written and tested on a PC (`pio test -e native`, 1241 tests
 > passing). The firmware builds for two ESP32-S3 boards and runs the scan cycle with a
 > stored program, and contains Wi-Fi, Ethernet and a web API to send it a program. There
-> is no web page or editor yet, and **nothing has been run on a board**. See
+> is no web page or editor yet. **First trials on hardware:** on an ESP32-S3-DevKitC-1
+> with nothing wired to it, a password, a program upload, run and stop, live values and
+> the reset by button worked through its access point. Ethernet, joining a Wi-Fi
+> network, real inputs and outputs and the Waveshare board have not been tried. See
 > [the program format](docs/program-format.md),
 > [the board profiles](docs/board-profile.md),
 > [the board drivers](docs/board-drivers.md), [the runtime](docs/runtime.md),
@@ -245,8 +248,9 @@ pio test -e native                             # engine and driver tests on the 
 ```
 
 The firmware runs the program stored on the board, sent through
-[the web API](docs/api.md#trying-it) (not tried yet). It never starts by itself:
-`-DPLC_DEMO_PROGRAM` builds in a demonstration (see [the runtime](docs/runtime.md)).
+[the web API](docs/api.md#trying-it). It starts by itself only if asked
+to, on a board with a password. `-DPLC_DEMO_PROGRAM` builds in a demonstration (see
+[the runtime](docs/runtime.md)).
 
 Details in [firmware/](firmware/). Board profiles are checked with Python, from the
 repository root:
@@ -260,7 +264,7 @@ python firmware/scripts/board_profile.py
 | Board | Status |
 |---|---|
 | Waveshare ESP32-S3-POE-ETH-8DI-8RO (8 inputs, 8 relays, PoE Ethernet) | builds with its drivers, not tried on the board |
-| ESP32-S3-DevKitC-1 | builds with its drivers, not tried on the board |
+| ESP32-S3-DevKitC-1 | web API tried through its access point; inputs and outputs not wired |
 | Other ESP32 chips (ESP32, S2, C3, C6) | later |
 
 ## Roadmap
@@ -268,7 +272,8 @@ python firmware/scripts/board_profile.py
 1. Engine core: program check, virtual machine, standard blocks, scan controller,
    component host. Done and tested on host.
 2. Board connection: scan task, board profiles, drivers and a first real component.
-3. Network, web API and connection allocation. Written, to be tried on a board.
+3. Network, web API and connection allocation. Written; first trials on a DevKitC done,
+   Ethernet and Wi-Fi station to be tried.
 4. Web ladder editor and live view.
 5. GRAFCET editor.
 6. Code blocks.

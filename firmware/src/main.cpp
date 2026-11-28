@@ -38,6 +38,7 @@
 #include <plc/runner.h>
 #include <plc/scan_mailbox.h>
 #include <plc/standard_blocks.h>
+#include <plc/station_settings.h>
 #include <plc/web_station.h>
 
 #include <generated_board.h>  // the board profile of the build environment
@@ -143,9 +144,16 @@ plc::ControllerConfig configuration()
     config.safeOutputs = rest;
     config.cpuMhz = static_cast<uint16_t>(getCpuFrequencyMhz());
 #ifdef PLC_DEMO_PROGRAM
-    // Without a password, no program starts by itself: it could not be stopped.
-    config.autoStart = account.state() == plc::AccountState::kSet;
+    constexpr bool kDemonstration = true;
+#else
+    constexpr bool kDemonstration = false;
 #endif
+    plc::StationSettings settings;
+    if (plc::loadStationSettings(relayStorage, settings) == plc::SettingsSource::kDamaged) {
+        Serial.println("Station settings unreadable: no automatic start");
+    }
+    config.autoStart = plc::startsAlone(settings, account.state(), kDemonstration);
+    if (config.autoStart) Serial.println("The program starts by itself");
     return config;
 }
 
@@ -269,6 +277,16 @@ void report()
         Serial.printf("Web: access point %s, plant network %s\n",
                       IPAddress(__builtin_bswap32(addresses.hotspot)).toString().c_str(),
                       IPAddress(__builtin_bswap32(addresses.plant)).toString().c_str());
+    }
+
+    static uint32_t shownUnserved = 0;
+    static uint32_t shownFull = 0;
+    if (web->refusedUnserved() != shownUnserved || web->refusedFull() != shownFull) {
+        shownUnserved = web->refusedUnserved();
+        shownFull = web->refusedFull();
+        Serial.printf("Connections refused: %lu on a network not served, %lu for want of room\n",
+                      static_cast<unsigned long>(shownUnserved),
+                      static_cast<unsigned long>(shownFull));
     }
 
     webLock.lock();

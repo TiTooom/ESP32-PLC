@@ -2,7 +2,9 @@
 
 Who may use the web interface. The logic is in `firmware/lib/services/` and is tested on
 a PC with a stand-in for the hashing. The chip code (`firmware/lib/esp32/`: mbedTLS and
-the random generator) compiles. **Nothing here has been run on a board.**
+the random generator) was tried on an ESP32-S3-DevKitC-1: password, logins, refusals,
+restart and reset by button. The quality of the random numbers and the duration of a
+hash have not been measured.
 
 The choices behind are in [ADR-0006](adr/0006-login.md).
 
@@ -65,6 +67,7 @@ on. Guessing from one network never locks the other out.
 For a forgotten password or an unusable network setting. Holding the button for 10 s
 stops the program, puts the network settings back to factory values and erases the
 password. The program is kept, and does not start by itself while there is no password.
+The choice of automatic start is kept too.
 
 - The button is the one named `BOOT` in the board profile. Hold it once the board has
   started, not while it powers up. On some development boards a serial monitor may hold

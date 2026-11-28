@@ -285,36 +285,83 @@ static void test_live_values_through_the_station()
                      plc::LiveState::kClosed);
 }
 
+// A new connection from a machine; the one to drop, if any, comes back in "drop".
+static bool connect(Station& station, int socket, uint32_t address, uint32_t machine,
+                    int* drop = nullptr)
+{
+    int dropped = 12345;
+    const bool admitted = station.web->connectionOpened(socket, address, machine, dropped);
+    if (drop != nullptr) *drop = dropped;
+    if (!admitted || drop == nullptr) {
+        TEST_ASSERT_EQUAL_MESSAGE(-1, dropped, "something dropped unasked");
+    }
+    return admitted;
+}
+
 static void test_only_a_served_network_may_connect()
 {
     Station station;
     station.network.ethernet = kPlant;
-    TEST_ASSERT_FALSE(station.web->connectionOpened(50, kHotspot, 1));  // no turn yet
+    TEST_ASSERT_FALSE(connect(station, 50, kHotspot, 1));  // no turn yet
     station.steps(2);
-    TEST_ASSERT_TRUE(station.web->connectionOpened(50, kHotspot, 1));
-    TEST_ASSERT_FALSE(station.web->connectionOpened(51, kPlant, 2));
-    TEST_ASSERT_FALSE(station.web->connectionOpened(52, ipv4(1, 2, 3, 4), 2));
-    TEST_ASSERT_FALSE(station.web->connectionOpened(53, 0, 2));
+    TEST_ASSERT_TRUE(connect(station, 50, kHotspot, 1));
+    TEST_ASSERT_FALSE(connect(station, 51, kPlant, 2));
+    TEST_ASSERT_FALSE(connect(station, 52, ipv4(1, 2, 3, 4), 2));
+    TEST_ASSERT_FALSE(connect(station, 53, 0, 2));
     TEST_ASSERT_EQUAL(0, station.lock.held);
+    TEST_ASSERT_EQUAL(4, station.web->refusedUnserved());
+    TEST_ASSERT_EQUAL(0, station.web->refusedFull());
 }
 
-static void test_one_machine_cannot_take_every_connection()
+// A machine may leave connections behind that it will never close, such as after a loss
+// of the radio. It must still get in.
+static void test_a_new_connection_replaces_the_quietest_of_its_machine()
 {
     Station station;
     station.steps(2);
+    TEST_ASSERT_TRUE(connect(station, 90, kHotspot, 8));
     for (int socket = 0; socket < static_cast<int>(plc::kMaxPerMachine); ++socket) {
-        TEST_ASSERT_TRUE(station.web->connectionOpened(socket, kHotspot, 7));
+        TEST_ASSERT_TRUE(connect(station, socket, kHotspot, 7));
+        station.clock.advanceMs(100);
     }
-    TEST_ASSERT_FALSE(station.web->connectionOpened(20, kHotspot, 7));
-    TEST_ASSERT_TRUE(station.web->connectionOpened(21, kHotspot, 8));
-    station.web->connectionClosed(1);
-    TEST_ASSERT_TRUE(station.web->connectionOpened(22, kHotspot, 7));
-    // The table is bounded, whatever the machines.
+    TEST_ASSERT_TRUE(station.web->mayTransfer(0));  // no longer the quietest
+    station.web->transferDone(0);
+    int drop = -1;
+    TEST_ASSERT_TRUE(connect(station, 20, kHotspot, 7, &drop));
+    TEST_ASSERT_EQUAL(1, drop);
+    TEST_ASSERT_FALSE(station.web->mayTransfer(1));
+    TEST_ASSERT_TRUE(station.web->mayTransfer(0));
+    TEST_ASSERT_TRUE(station.web->mayTransfer(2));
+    TEST_ASSERT_TRUE(station.web->mayTransfer(20));
+    TEST_ASSERT_TRUE(station.web->mayTransfer(90));  // another machine keeps its own
+    station.web->connectionClosed(1);                // the server closes it later
+    TEST_ASSERT_TRUE(station.web->mayTransfer(20));
+}
+
+static void test_a_machine_gets_in_time_after_time()
+{
+    Station station;
+    station.steps(2);
+    int held = 0;
+    for (int socket = 0; socket < 500; ++socket) {
+        int drop = -1;
+        TEST_ASSERT_TRUE(connect(station, socket, kHotspot, 7, &drop));
+        held += drop < 0 ? 1 : 0;
+        station.clock.advanceMs(50);
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(plc::kMaxPerMachine), held);
+}
+
+static void test_the_table_is_bounded()
+{
+    Station station;
+    station.steps(2);
     int taken = 0;
     for (uint32_t machine = 100; machine < 200; ++machine) {
-        if (station.web->connectionOpened(static_cast<int>(machine), kHotspot, machine)) ++taken;
+        if (connect(station, static_cast<int>(machine), kHotspot, machine)) ++taken;
     }
-    TEST_ASSERT_TRUE(taken < static_cast<int>(plc::ConnectionGuard::kMaxSockets));
+    TEST_ASSERT_EQUAL(static_cast<int>(plc::ConnectionGuard::kMaxSockets), taken);
+    TEST_ASSERT_EQUAL(100 - taken, station.web->refusedFull());
 }
 
 static void test_a_slow_transfer_is_cut()
@@ -322,7 +369,7 @@ static void test_a_slow_transfer_is_cut()
     Station station;
     station.steps(2);
     TEST_ASSERT_FALSE(station.web->mayTransfer(5));  // never opened
-    TEST_ASSERT_TRUE(station.web->connectionOpened(5, kHotspot, 1));
+    TEST_ASSERT_TRUE(connect(station, 5, kHotspot, 1));
     // A byte now and then, never far enough apart to be a new request.
     uint32_t passed = 0;
     while (station.web->mayTransfer(5)) {
@@ -337,7 +384,7 @@ static void test_each_transfer_has_its_own_delay()
 {
     Station station;
     station.steps(2);
-    TEST_ASSERT_TRUE(station.web->connectionOpened(5, kHotspot, 1));
+    TEST_ASSERT_TRUE(connect(station, 5, kHotspot, 1));
     for (int i = 0; i < 20; ++i) {  // requests one after the other
         TEST_ASSERT_TRUE(station.web->mayTransfer(5));
         station.clock.advanceMs(1000);
@@ -362,7 +409,9 @@ int main()
     RUN_TEST(test_without_a_button);
     RUN_TEST(test_live_values_through_the_station);
     RUN_TEST(test_only_a_served_network_may_connect);
-    RUN_TEST(test_one_machine_cannot_take_every_connection);
+    RUN_TEST(test_a_new_connection_replaces_the_quietest_of_its_machine);
+    RUN_TEST(test_a_machine_gets_in_time_after_time);
+    RUN_TEST(test_the_table_is_bounded);
     RUN_TEST(test_a_slow_transfer_is_cut);
     RUN_TEST(test_each_transfer_has_its_own_delay);
     return UNITY_END();

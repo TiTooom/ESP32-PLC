@@ -18,6 +18,7 @@ enum class EventKind : uint8_t {
     kLoginRefused,  // detail: the network it came from
     kReset,         // by the button; detail: 1 if complete
     kConfirmation,  // of a link; detail: 1 saved, 0 not
+    kStation,       // new station settings; detail: 1 with automatic start
 };
 
 struct Event {
