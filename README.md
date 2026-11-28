@@ -232,7 +232,7 @@ outputs in their safe state. This restart is planned, not yet tested.
 |---|---|
 | [firmware/](firmware/) | PLC engine and drivers (PlatformIO) |
 | [board-profiles/](board-profiles/) | One profile per board |
-| [web-editor/](web-editor/) | Ladder and GRAFCET editor |
+| [web-editor/](web-editor/) | Ladder and GRAFCET editor (being written) |
 | [tests/](tests/) | Host tests |
 | [docs/](docs/) | Architecture decisions and formats |
 
@@ -246,6 +246,8 @@ pio run                                        # ESP32-S3-DevKitC-1
 pio run -e waveshare_esp32_s3_poe_eth_8di_8ro  # Waveshare board
 pio test -e native                             # engine and driver tests on the PC
 ```
+
+The editor is tested with Node.js: see [web-editor/](web-editor/).
 
 The firmware runs the program stored on the board, sent through
 [the web API](docs/api.md#trying-it). It starts by itself only if asked
@@ -274,7 +276,9 @@ python firmware/scripts/board_profile.py
 2. Board connection: scan task, board profiles, drivers and a first real component.
 3. Network, web API and connection allocation. Written; first trials on a DevKitC done,
    Ethernet and Wi-Fi station to be tried.
-4. Web ladder editor and live view.
+4. Web ladder editor and live view. In progress: the
+   [project format](docs/project-format.md), its check and its compiler, tested on the
+   engine. No page yet.
 5. GRAFCET editor.
 6. Code blocks.
 7. Network protocols: OPC UA, Modbus, TCP text client.

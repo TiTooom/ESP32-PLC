@@ -1,5 +1,6 @@
 # Generated files
 .pio/
+node_modules/
 build/
 __pycache__/
 *.pyc

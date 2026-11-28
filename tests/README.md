@@ -12,6 +12,14 @@ with `g++` and are reported as skipped without it. From the repository root:
 python -m unittest discover -s tests/profiles
 ```
 
+## Editor and engine
+
+`cross/engine_runner.cpp` runs a program binary on the engine, scan by scan: inputs
+given, values asked back; it also lists the standard blocks. The tests of
+[the editor](../web-editor/) build it and call it,
+so that both sides of [the program format](../docs/program-format.md) are checked
+together. `pio test` ignores this folder.
+
 ## Engine
 
 Unity framework. One `test_*` folder per suite.
