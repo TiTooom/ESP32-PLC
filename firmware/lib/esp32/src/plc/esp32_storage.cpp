@@ -1,6 +1,10 @@
 #include <plc/esp32_storage.h>
 
 #include <LittleFS.h>
+#include <sys/stat.h>
+
+#include <cerrno>
+#include <cstdio>
 
 namespace plc {
 namespace {
@@ -13,6 +17,7 @@ const char* pathOf(StorageFile file)
         case StorageFile::kProgramRecord: return "/program.rec";
         case StorageFile::kRetained: return "/retained.bin";
         case StorageFile::kNetwork: return "/network.cfg";
+        case StorageFile::kAccount: return "/account.bin";
     }
     return nullptr;
 }
@@ -26,6 +31,7 @@ const char* newPathOf(StorageFile file)
         case StorageFile::kProgramRecord: return "/program_rec.new";
         case StorageFile::kRetained: return "/retained.new";
         case StorageFile::kNetwork: return "/network.new";
+        case StorageFile::kAccount: return "/account.new";
     }
     return nullptr;
 }
@@ -54,10 +60,16 @@ size_t Esp32Storage::read(StorageFile file, uint8_t* data, size_t capacity)
     return whole ? size : 0;
 }
 
+// LittleFS.exists opens the file, and says no to one it cannot open: the system call
+// tells why.
 bool Esp32Storage::exists(StorageFile file)
 {
     const char* path = pathOf(file);
-    return mounted_ && path != nullptr && LittleFS.exists(path);
+    if (!mounted_ || path == nullptr) return true;  // nothing can be said
+    char full[48] = {};
+    std::snprintf(full, sizeof(full), "/littlefs%s", path);  // where begin mounts it
+    struct stat info = {};
+    return stat(full, &info) == 0 || errno != ENOENT;
 }
 
 bool Esp32Storage::write(StorageFile file, const uint8_t* data, size_t size)

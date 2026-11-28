@@ -4,14 +4,15 @@ Turn an ESP32 into a **programmable logic controller**, programmed directly from
 browser.
 
 > Status: not usable yet. The engine, the board drivers, the runtime and the component
-> system are written and tested on a PC only (`pio test -e native`, 1073 tests
+> system are written and tested on a PC only (`pio test -e native`, 1128 tests
 > passing). The firmware builds for two ESP32-S3 boards and runs the scan cycle with a
 > stored program, but nothing can send a program to it yet, there is no network or web
 > editor, and **nothing has been run on a board**. See
 > [the program format](docs/program-format.md),
 > [the board profiles](docs/board-profile.md),
 > [the board drivers](docs/board-drivers.md), [the runtime](docs/runtime.md),
-> [the components](docs/components.md) and [the network](docs/network.md).
+> [the components](docs/components.md), [the network](docs/network.md) and
+> [the access](docs/access.md).
 
 ## Goals
 
@@ -103,6 +104,9 @@ two program slots in flash, retained variables and the fall back after repeated 
 Network settings (factory values, check, file in flash) and choice of the links: plant
 network first, else the access point of the board (see
 [the network](docs/network.md)). Not used yet.
+
+Login logic: administrator password kept as a salted hash, sessions, limit of wrong
+passwords and reset by a held button (see [the access](docs/access.md)). Not used yet.
 
 Components: hardware given by the board (I2C, SPI, UART, pins, PWM, LED pulses, analog,
 counters, interrupts), declared in the board profile, one real example (SHT3x

@@ -26,6 +26,10 @@ public:
     bool write(uint8_t pin, bool level) override;
 };
 
+// Silences the logs of the I2C driver. Mounting a partition that must be formatted brings
+// every log back: call this again afterwards.
+void quietI2cLogs();
+
 // One bus, which several tasks may use: each transaction waits for the bus no longer
 // than its own time limit. Nothing may use the Wire object behind its back, since the
 // Arduino core waits without limit.

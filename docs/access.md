@@ -1,0 +1,85 @@
+# Access: password, sessions and reset
+
+Who may use the web interface. The logic is in `firmware/lib/services/` and is tested on
+a PC with a stand-in for the hashing. The chip code (`firmware/lib/esp32/`, mbedTLS and
+the hardware random generator) compiles and links. **Nothing uses it yet**: there is no
+web interface, and the button is not read.
+
+The choices behind are in [ADR-0006](adr/0006-login.md).
+
+## Password
+
+There is one administrator password and no user name.
+
+| | |
+|---|---|
+| Length | 8 to 64 bytes, no control character |
+| Factory value | none: the first visitor creates it |
+| Kept in flash | a random salt of 16 bytes and a PBKDF2-HMAC-SHA-256 hash, 10 000 iterations |
+
+The password itself is never written. The number of iterations is kept with the hash. Its
+duration on a chip has not been measured.
+
+| Account file | State | Effect |
+|---|---|---|
+| absent, or erased | no password | one may be created |
+| valid | password set | login needed |
+| unreadable, damaged, or storage unavailable | damaged | nobody can log in or create a password; only the reset by button clears it |
+
+A flash partition that cannot be mounted is **formatted** ([runtime](runtime.md)). The
+account, the network settings and the program are then gone: the board is a new one, which
+the first visitor of its access point can take.
+
+Creating, changing and erasing the password write to flash: never during a run.
+
+## Sessions
+
+A login opens a session, named by a random token of 32 hexadecimal characters.
+
+- 4 sessions at most. A fifth login ends the one left unused the longest.
+- A session ends after 30 minutes without a request, and 12 hours after its login.
+- Changing or erasing the password ends every session, the caller's too.
+- Sessions are kept in memory: a restart ends them all.
+
+## Wrong passwords
+
+Counted for each machine (its IPv4 address) and for each network (the access point and
+the plant network apart).
+
+- **Machine:** after 5 wrong passwords, each further attempt must wait 30 s after the
+  latest wrong one. A right password clears its count, as do 15 minutes without a wrong
+  one. 8 machines are remembered on each network.
+- **Network:** 20 wrong passwords at once, whatever the machines, then one more every
+  6 s. A right password gives back what its machine had used.
+- Attempts made while waiting are refused without checking the password and do not delay
+  the end. Giving a wrong former password when changing it counts too.
+- The counts are kept in memory: a restart clears them.
+
+One machine that keeps guessing does not slow the others down. **Somebody who guesses
+from many addresses can keep every user of that network waiting**, for as long as they go
+on. Guessing from one network never locks the other out.
+
+## Reset by button
+
+For a forgotten password or an unusable network setting. Holding the button for 10 s
+puts the network settings back to factory values and erases the password. The program is
+kept.
+
+- The button must first be seen released: one that is stuck, or held at start-up, does
+  nothing.
+- The network settings are reset first. If that fails, the password stays.
+- Erasing is not wiping: the former hash and Wi-Fi password may remain in unused parts of
+  the flash.
+
+## Limits
+
+- HTTP without TLS: passwords and tokens travel in clear. For trusted networks only.
+- Until the password exists, anyone who reaches the board can create it
+  ([ADR-0005](adr/0005-network-access.md)).
+- The hashing is far weaker than what a PC or a server would use, to stay usable on a
+  microcontroller. Whoever reads the flash can try passwords much faster than the board:
+  choose a long one.
+- **To be solved before the web is served:** the random generator of the ESP32 gives true
+  random numbers only while the radio is on, and a board on Ethernet has it off. Salts and
+  tokens would then be drawn from a source not to be relied on.
+- A crash may write the memory of the tasks to flash (core dump), secrets included.

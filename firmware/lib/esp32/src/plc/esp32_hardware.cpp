@@ -50,12 +50,17 @@ bool Esp32Pins::write(uint8_t pin, bool level)
     return gpio_set_level(static_cast<gpio_num_t>(pin), level) == ESP_OK;
 }
 
-bool Esp32I2cBus::begin(const BoardI2cBus& bus)
+void quietI2cLogs()
 {
     // A failed transaction must not wait for the console: the driver would print it
     // from the scan cycle. The Arduino core is built without log (see platformio.ini).
     esp_log_level_set("i2c.master", ESP_LOG_NONE);
     esp_log_level_set("i2c.common", ESP_LOG_NONE);
+}
+
+bool Esp32I2cBus::begin(const BoardI2cBus& bus)
+{
+    quietI2cLogs();
     if (mutex_ == nullptr) mutex_ = xSemaphoreCreateMutexStatic(&mutexMemory_);
     ready_ = wire_.begin(static_cast<int>(bus.sda), static_cast<int>(bus.scl), bus.hz);
     if (ready_) wire_.setTimeOut(kI2cTimeoutMs);

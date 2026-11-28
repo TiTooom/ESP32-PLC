@@ -115,6 +115,7 @@ void startStation()
 {
     if (!plc::registerStandardBlocks(blockRegistry)) Serial.println("Blocks not registered");
     const bool mounted = storage.begin();
+    plc::quietI2cLogs();  // a format brings the logs back
     if (!mounted) {
         Serial.println("Storage not available");
     } else if (storage.formatted()) {

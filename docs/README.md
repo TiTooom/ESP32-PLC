@@ -6,4 +6,5 @@
 - [Board drivers](board-drivers.md): start-up, inputs, outputs and failures.
 - [Runtime](runtime.md): tasks, restarts, program slots and retained variables.
 - [Components](components.md): how to add a sensor, an actuator or a link.
-- [Network](network.md): how network connections are shared.
+- [Network](network.md): connections, links and network settings.
+- [Access](access.md): password, sessions and reset by button.

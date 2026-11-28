@@ -1,8 +1,9 @@
 # ADR-0005: network access
 
 **Date**: 2026-11-28
-**Status**: accepted. Written: the connections, the settings and the choice of the
-links. Not written: the network drivers, the login and the reset by button.
+**Status**: accepted. Written: the connections, the settings, the choice of the links,
+the login and the reset by button ([ADR-0006](0006-login.md)). Not written: the network
+drivers and the web interface that would use them.
 
 ## Context
 A new board must be reachable without any tool but a browser. It has no screen, and its

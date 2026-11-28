@@ -42,8 +42,8 @@ even if Ethernet is disabled in its settings.
   seen from it.
 
 **Not covered:** a fixed address that is well formed but wrong for the site counts as a
-plant network that is there. The access point then closes, and only clearing the settings
-with the button, not written yet, will bring the board back.
+plant network that is there. The access point then closes, and only the
+[reset by button](access.md#reset-by-button), not wired yet, will bring the board back.
 
 ## Connections
 
