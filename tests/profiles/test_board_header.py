@@ -70,9 +70,10 @@ static void dump(const plc::BoardProfile& b)
         std::printf("ethernet=none\n");
     } else {
         const plc::BoardEthernet& e = *b.ethernet;
-        std::printf("ethernet=%d %d %d %d %d %d %d\n", e.sck, e.mosi, e.miso, e.cs, e.interrupt,
-                    e.reset, e.phyAddress);
+        std::printf("ethernet=%d %d %d %d %d %d %d %d\n", e.sck, e.mosi, e.miso, e.cs,
+                    e.interrupt, e.reset, e.phyAddress, e.spiHost);
     }
+    std::printf("componentSpiHost=%d\n", plc::componentSpiHost(b));
     std::printf("wifi=%d\nstatusLed=%d\nbuzzer=%d %d\n", b.wifi, b.statusLedGpio, b.buzzerGpio,
                 b.buzzerActiveLow);
     points("buttons", b.buttons, b.buttonCount);
@@ -140,11 +141,13 @@ def expected_dump(profile):
     if "ethernet" in profile:
         e = profile["ethernet"]
         lines.append(
-            f"ethernet={e['sck']} {e['mosi']} {e['miso']} {e['cs']} {e['int']} "
-            f"{e.get('reset', -1)} {e['phyAddress']}"
+            f"ethernet={e['sck']} {e['mosi']} {e['miso']} {e['cs']} {e.get('int', -1)} "
+            f"{e.get('reset', -1)} {e['phyAddress']} {e.get('spiHost', 2)}"
         )
     else:
         lines.append("ethernet=none")
+    taken = profile.get("ethernet", {}).get("spiHost", 2) if "ethernet" in profile else None
+    lines.append(f"componentSpiHost={2 if taken == 3 else 3}")
     lines.append(f"wifi={int(profile.get('wifi', False))}")
     lines.append(f"statusLed={profile.get('statusLed', {}).get('gpio', -1)}")
     buzzer = profile.get("buzzer", {})
@@ -216,6 +219,18 @@ class Header(Case):
         profile = board()
         del profile["ethernet"]["reset"]
         self.assertRoundTrip(profile)
+
+    def test_ethernet_without_interrupt(self):
+        profile = board()
+        del profile["ethernet"]["int"]
+        self.assertRoundTrip(profile)
+
+    def test_ethernet_on_each_spi_host(self):
+        for host in (2, 3):
+            with self.subTest(host=host):
+                profile = board(spiBuses=[{"id": "spi0", "sck": 39, "mosi": 40, "miso": 41}])
+                profile["ethernet"]["spiHost"] = host
+                self.assertRoundTrip(profile)
 
     def test_any_accepted_text_as_a_name(self):
         for name in ('a"b', "a\\", "??=??/", "é € 😀", "*/ #error x", '"; int x = 1; "', "\\0"):

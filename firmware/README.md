@@ -5,7 +5,7 @@ PLC engine and drivers (PlatformIO project).
 ## Status
 
 - `lib/core/`: engine core, no Arduino code. Tested on a PC only:
-  `pio test -e native` passes (1013 tests with the drivers, services and components). It contains:
+  `pio test -e native` passes (1073 tests with the drivers, services and components). It contains:
   - types, CRC-32, block registry, program validation against
     [docs/program-format.md](../docs/program-format.md), memory image, virtual machine;
   - the nine standard blocks (TON, TOF, TP, CTU, CTD, R_TRIG, F_TRIG, SR, RS);
@@ -14,7 +14,8 @@ PLC engine and drivers (PlatformIO project).
     period is refused), time between cycles;
   - the component interface (`plc/component.h`) and its host (`plc/component_host.h`):
     service calls at each component's period, exchanges with the scan without locks
-    (triple buffers), commands, time limits, detected silences.
+    (triple buffers), commands, time limits, detected silences;
+  - the share of the [network connections](../docs/network.md), not used yet.
 - `lib/ports/`: the headers that board code includes. `plc/ports.h` brings the
   interfaces `Clock`, `IoDriver` and `Watchdog`, declared in the core; tests use fakes
   from `../tests/common/`. `plc/board.h` declares the board description and
@@ -22,7 +23,8 @@ PLC engine and drivers (PlatformIO project).
 - `lib/drivers/`: [board drivers](../docs/board-drivers.md), no Arduino code: digital
   inputs, outputs on pins and TCA9554 expanders. Tested on a PC.
 - `lib/services/`: [runtime](../docs/runtime.md) logic, no Arduino code: program slots,
-  retained variables, crash count and the loop of the station. Tested on a PC.
+  retained variables, crash count, the loop of the station, the
+  [network settings](../docs/network.md) and the choice of the links. Tested on a PC.
 - `lib/esp32/`: pins, I2C bus, clock, flash storage, watchdog, tasks and component
   resources of an ESP32. Compiled only.
 - `components/`: [components](../docs/components.md), one folder each: the template and

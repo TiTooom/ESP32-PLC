@@ -187,16 +187,23 @@
     "ethernet": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "sck", "mosi", "miso", "cs", "int", "phyAddress"],
+      "required": ["type", "sck", "mosi", "miso", "cs", "phyAddress"],
       "properties": {
         "type": { "enum": ["w5500"] },
         "sck": { "$ref": "#/$defs/gpio" },
         "mosi": { "$ref": "#/$defs/gpio" },
         "miso": { "$ref": "#/$defs/gpio" },
         "cs": { "$ref": "#/$defs/gpio" },
-        "int": { "$ref": "#/$defs/gpio" },
+        "int": {
+          "description": "Interrupt of the chip. Absent when not wired: the chip is polled.",
+          "$ref": "#/$defs/gpio"
+        },
         "reset": { "description": "Absent when not wired.", "$ref": "#/$defs/gpio" },
-        "phyAddress": { "type": "integer", "minimum": 0, "maximum": 31 }
+        "phyAddress": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "spiHost": {
+          "description": "SPI controller of Ethernet; the component bus uses the other. Default: 2.",
+          "enum": [2, 3]
+        }
       }
     },
     "reservedPin": {

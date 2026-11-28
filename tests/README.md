@@ -28,6 +28,9 @@ pio test -e native -f test_program_fuzz -v   # one suite, with its output
 | `test_driver_inputs` | input pins: pulls, inversion, filter, failures |
 | `test_driver_tca9554` | expander: safe start, refresh, restarted or silent chip |
 | `test_driver_board_io` | a whole board: rest at start, mapping of outputs, failures, with the controller |
+| `test_net_connections` | share of the network connections between the web and the services |
+| `test_net_settings` | network settings: factory values, check, file, damaged files |
+| `test_net_link` | choice of the links: first configuration, plant network, access point, Wi-Fi tries |
 | `test_controller_platform` | faults reported from outside, status for other tasks, retained values, end of cycle |
 | `test_component_groups` | components shared between tasks, long safe states, command timeouts |
 | `test_services_store` | program slots, power cuts, crash count, stall detector |

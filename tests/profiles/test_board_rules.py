@@ -72,6 +72,33 @@ class Rules(Case):
         self.assertNotIn("other_board", "\n".join(errors))
 
 
+class EthernetKeys(Case):
+    def ethernet(self, **changes):
+        profile = board()
+        profile["ethernet"].update(changes)
+        return self.errors(profile)
+
+    def test_interrupt_may_be_absent(self):
+        profile = board()
+        del profile["ethernet"]["int"]
+        self.assertEqual(self.errors(profile), [])
+
+    def test_the_other_pins_may_not(self):
+        for key in ("sck", "mosi", "miso", "cs", "phyAddress"):
+            with self.subTest(key):
+                profile = board()
+                del profile["ethernet"][key]
+                self.assertRefused(self.errors(profile), "ethernet", key)
+
+    def test_spi_host(self):
+        for host in (2, 3):
+            with self.subTest(host=host):
+                self.assertEqual(self.ethernet(spiHost=host), [])
+        for host in (0, 1, 4, "2", 2.0, True, None):
+            with self.subTest(host=host):
+                self.assertRefused(self.ethernet(spiHost=host), "ethernet.spiHost")
+
+
 class Pins(Case):
     def test_pin_absent_from_the_chip(self):
         for where in EVERY_PIN:

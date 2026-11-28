@@ -242,13 +242,15 @@ I2cDevice* Esp32Resources::i2c(uint8_t bus, uint8_t address)
 
 bool Esp32Resources::startSpi(uint8_t bus)
 {
-    // One bus for components: the other one of the chip serves Ethernet.
+    // One bus for components: the other SPI controller of the chip serves Ethernet.
     if (bus != 0 || board_.spiBusCount == 0) return false;
     if (spi_ != nullptr) return true;
     if (spiFailed_) return false;
     spiFailed_ = true;  // until it has started
     spiMutex_ = xSemaphoreCreateMutex();
-    SPIClass* created = new (std::nothrow) SPIClass(HSPI);
+    // FSPI and HSPI are the controllers 2 and 3 of the ESP32-S3.
+    SPIClass* created =
+        new (std::nothrow) SPIClass(componentSpiHost(board_) == 2 ? FSPI : HSPI);
     const BoardSpiBus& pins = board_.spiBuses[0];
     if (spiMutex_ == nullptr || created == nullptr ||
         !created->begin(pins.sck, pins.miso, pins.mosi, -1)) {

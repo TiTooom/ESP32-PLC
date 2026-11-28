@@ -22,6 +22,7 @@ inline constexpr size_t kMaxStackDepth = 32;
 inline constexpr size_t kMaxBlockTypes = 32;  // types in a registry
 inline constexpr size_t kMaxComponents = 16;  // on a board
 inline constexpr size_t kMaxTextPins = 2;     // STRING pins of a component, per direction
+inline constexpr size_t kMaxNetworkServices = 8;  // besides the web
 inline constexpr uint32_t kBeginRetryMs = 1000;  // pause after a failed component
 inline constexpr uint32_t kDefaultMaxCallMs = 100;  // for a component that declares none
 // A component whose calls may last longer than this is slow: it gets its own task.

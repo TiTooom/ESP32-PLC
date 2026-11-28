@@ -60,9 +60,10 @@ struct BoardEthernet {
     uint8_t mosi;
     uint8_t miso;
     uint8_t cs;
-    uint8_t interrupt;
-    int8_t reset;  // kNoPin when not wired
+    int8_t interrupt;  // kNoPin when not wired: the chip is then polled
+    int8_t reset;      // kNoPin when not wired
     uint8_t phyAddress;
+    uint8_t spiHost;  // SPI controller of the chip: 2 or 3
 };
 
 // An empty list is a null pointer with a count of 0.
@@ -88,6 +89,12 @@ struct BoardProfile {
     const BoardSpiBus* spiBuses;
     size_t spiBusCount;
 };
+
+// The SPI controller of the component bus: the one that Ethernet leaves free.
+inline uint8_t componentSpiHost(const BoardProfile& board)
+{
+    return board.ethernet != nullptr && board.ethernet->spiHost == 3 ? 2 : 3;
+}
 
 // The outputs at rest, as expected by ControllerConfig::safeOutputs: values of %Q, not
 // electrical levels.

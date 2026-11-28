@@ -4,14 +4,14 @@ Turn an ESP32 into a **programmable logic controller**, programmed directly from
 browser.
 
 > Status: not usable yet. The engine, the board drivers, the runtime and the component
-> system are written and tested on a PC only (`pio test -e native`, 1013 tests
+> system are written and tested on a PC only (`pio test -e native`, 1073 tests
 > passing). The firmware builds for two ESP32-S3 boards and runs the scan cycle with a
 > stored program, but nothing can send a program to it yet, there is no network or web
 > editor, and **nothing has been run on a board**. See
 > [the program format](docs/program-format.md),
 > [the board profiles](docs/board-profile.md),
-> [the board drivers](docs/board-drivers.md), [the runtime](docs/runtime.md) and
-> [the components](docs/components.md).
+> [the board drivers](docs/board-drivers.md), [the runtime](docs/runtime.md),
+> [the components](docs/components.md) and [the network](docs/network.md).
 
 ## Goals
 
@@ -88,6 +88,8 @@ In `firmware/lib/core/`, tested on a PC only:
 - Component host: service calls at each component's own period, a time limit on `begin`,
   `update` and `safeState`, safe state after a failure, text pins, and the values the
   scan cycle sees.
+- Share of the network connections between the web and the other services (see
+  [the network](docs/network.md)). Nothing opens a connection yet.
 
 In `firmware/lib/drivers/`, tested on a PC with simulated hardware: digital inputs with
 inversion and filter, outputs on chip pins and on TCA9554 expanders, rest values at
@@ -97,6 +99,10 @@ start, detection of a silent or restarted expander (see
 In `firmware/lib/services/` and `firmware/lib/esp32/`: the scan task, the watchdogs,
 two program slots in flash, retained variables and the fall back after repeated crashes
 (see [the runtime](docs/runtime.md)). The ESP32 code is compiled, not run.
+
+Network settings (factory values, check, file in flash) and choice of the links: plant
+network first, else the access point of the board (see
+[the network](docs/network.md)). Not used yet.
 
 Components: hardware given by the board (I2C, SPI, UART, pins, PWM, LED pulses, analog,
 counters, interrupts), declared in the board profile, one real example (SHT3x
@@ -250,7 +256,7 @@ python firmware/scripts/board_profile.py
 1. Engine core: program check, virtual machine, standard blocks, scan controller,
    component host. Done and tested on host.
 2. Board connection: scan task, board profiles, drivers and a first real component.
-3. Network, web API and connection allocation.
+3. Network, web API and connection allocation. In progress.
 4. Web ladder editor and live view.
 5. GRAFCET editor.
 6. Code blocks.

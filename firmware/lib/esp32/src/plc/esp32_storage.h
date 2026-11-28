@@ -17,6 +17,7 @@ public:
     bool formatted() const { return formatted_; }
 
     size_t read(StorageFile file, uint8_t* data, size_t capacity) override;
+    bool exists(StorageFile file) override;
     // Written beside the file, then renamed over it.
     bool write(StorageFile file, const uint8_t* data, size_t size) override;
 

@@ -115,7 +115,7 @@ description matches the real board.
 | `expanders` | no | `id`, `type` (`tca9554`), `bus`, `address` (7 bits, `"0x20"`) |
 | `spiBuses` | no | one bus for components at most: `id`, `sck`, `mosi`, `miso` |
 | `components` | no | 16 at most: `type`, `name`, then the keys of [its manifest](components.md) |
-| `ethernet` | no | `type` (`w5500`), `sck`, `mosi`, `miso`, `cs`, `int`, `reset` if wired, `phyAddress` |
+| `ethernet` | no | `type` (`w5500`), `sck`, `mosi`, `miso`, `cs`, `phyAddress`; `int` and `reset` if wired; `spiHost` |
 | `wifi` | no | `true` or `false` |
 | `statusLed` | no | `gpio`, `type` (`rgb`) |
 | `buzzer` | no | `gpio`, `activeLow` (default `false`: sounds when high) |
@@ -123,6 +123,13 @@ description matches the real board.
 | `reservedPins` | no | `gpio` and `reason`: pins that nothing else may use |
 
 A profile may name its schema (`"$schema": "schema.json"`) for editors that use it.
+
+### Ethernet
+
+- Without `int`, the driver will have to ask the chip regularly.
+- `spiHost` is the SPI controller of the ESP32-S3 used by Ethernet: `2` (default) or
+  `3`. The component bus (`spiBuses`) uses the other one.
+- The Ethernet driver is not written yet.
 
 ### Input
 

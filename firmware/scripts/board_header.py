@@ -162,8 +162,9 @@ def render(profile, instances=()):
         lines.extend(
             [
                 "inline constexpr BoardEthernet kEthernet = {",
-                f"    {e['sck']}, {e['mosi']}, {e['miso']}, {e['cs']}, {e['int']}, "
-                f"{e.get('reset', 'kNoPin')}, {e['phyAddress']},",
+                f"    {e['sck']}, {e['mosi']}, {e['miso']}, {e['cs']}, "
+                f"{e.get('int', 'kNoPin')}, {e.get('reset', 'kNoPin')}, {e['phyAddress']}, "
+                f"{e.get('spiHost', 2)},",
                 "};",
                 "",
             ]

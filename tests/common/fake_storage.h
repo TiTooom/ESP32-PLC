@@ -33,6 +33,8 @@ public:
         return found->second.size();
     }
 
+    bool exists(plc::StorageFile file) override { return files.count(file) != 0; }
+
     bool write(plc::StorageFile file, const uint8_t* data, size_t size) override
     {
         ++writes;

@@ -5,8 +5,6 @@
 namespace plc {
 namespace {
 
-constexpr const char* kNewFile = "/new.tmp";
-
 const char* pathOf(StorageFile file)
 {
     switch (file) {
@@ -14,6 +12,20 @@ const char* pathOf(StorageFile file)
         case StorageFile::kProgramB: return "/program_b.bin";
         case StorageFile::kProgramRecord: return "/program.rec";
         case StorageFile::kRetained: return "/retained.bin";
+        case StorageFile::kNetwork: return "/network.cfg";
+    }
+    return nullptr;
+}
+
+// Where the next content of a file is written. Each file has its own.
+const char* newPathOf(StorageFile file)
+{
+    switch (file) {
+        case StorageFile::kProgramA: return "/program_a.new";
+        case StorageFile::kProgramB: return "/program_b.new";
+        case StorageFile::kProgramRecord: return "/program_rec.new";
+        case StorageFile::kRetained: return "/retained.new";
+        case StorageFile::kNetwork: return "/network.new";
     }
     return nullptr;
 }
@@ -42,20 +54,27 @@ size_t Esp32Storage::read(StorageFile file, uint8_t* data, size_t capacity)
     return whole ? size : 0;
 }
 
+bool Esp32Storage::exists(StorageFile file)
+{
+    const char* path = pathOf(file);
+    return mounted_ && path != nullptr && LittleFS.exists(path);
+}
+
 bool Esp32Storage::write(StorageFile file, const uint8_t* data, size_t size)
 {
     const char* path = pathOf(file);
-    if (!mounted_ || path == nullptr) return false;
-    File opened = LittleFS.open(kNewFile, "w", true);
+    const char* fresh = newPathOf(file);
+    if (!mounted_ || path == nullptr || fresh == nullptr) return false;
+    File opened = LittleFS.open(fresh, "w", true);
     if (!opened) return false;
     const size_t written = opened.write(data, size);
     opened.close();
     // close tells nothing: the size is read back.
-    File check = LittleFS.open(kNewFile, "r");
+    File check = LittleFS.open(fresh, "r");
     const bool whole = written == size && check && check.size() == size;
     check.close();
-    if (!whole || !LittleFS.rename(kNewFile, path)) {
-        LittleFS.remove(kNewFile);
+    if (!whole || !LittleFS.rename(fresh, path)) {
+        LittleFS.remove(fresh);
         return false;
     }
     return true;
