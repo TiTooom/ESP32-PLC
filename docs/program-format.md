@@ -65,7 +65,8 @@ symbols. The file ends exactly after the last section. Padding and reserved byte
 | 38 | 2 | block instances |
 | 40 | 2 | symbols |
 | 42 | 2 | instructions (at least 1) |
-| 44 | 4 | reserved |
+| 44 | 2 | retained memory bits: the first ones, at most the memory bits |
+| 46 | 2 | retained data cells: the first ones, at most the data cells |
 
 CRC-32 is the common reflected one (polynomial `0xEDB88320`, initial value and final
 XOR `0xFFFFFFFF`); the check value of `123456789` is `0xCBF43926`.
@@ -104,6 +105,13 @@ One entry per symbol: `area` (u8), `type` (u8), `access` (u8: 0 internal, 1 exte
 read, 2 external read and write), `nameLength` (u8, 1 to 47), `index` (u16), reserved
 (u16), name padded to a multiple of 4. The area, type and index must be consistent and
 in range. Write access is refused on I and IW.
+
+### Retained variables
+
+The first memory bits and the first data cells may be declared retained: their values
+outlive a stop and a restart of the board (see [runtime](runtime.md) for what a power
+loss keeps). Strings are not retained. The values belong to one program, identified by
+its CRC.
 
 ## Virtual machine
 

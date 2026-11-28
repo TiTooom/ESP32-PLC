@@ -92,7 +92,7 @@ static std::vector<Bad> badBinaries()
     corrupt("format version", pb::header::kVersion, 2, true);
     corrupt("CRC", pb::header::kCrc, static_cast<uint8_t>(good.u8(pb::header::kCrc) ^ 1), false);
     corrupt("one byte of code", pb::Binary::instructionOffset(2) + 4, 99, false);
-    corrupt("reserved", pb::header::kReserved, 1, true);
+    corrupt("retained above the count", pb::header::kRetainedBits + 1, 1, true);
     corrupt("opcode", pb::Binary::instructionOffset(3), 0xEE, true);
     corrupt("unknown block", good.blockOffsets[0], 0x77, true);
     corrupt("block version", good.blockOffsets[1] + 4, 2, true);

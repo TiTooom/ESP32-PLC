@@ -52,13 +52,19 @@ inline Layout layoutOf(const Spec& spec)
             spec.command};
 }
 
+// The longest call of a component: 100 ms when none is declared.
+inline uint64_t longestCallMs(const Spec& spec)
+{
+    return spec.maxCallMs != 0 ? spec.maxCallMs : 100;
+}
+
 // How long the cycle waits for a sign of life of the service of a component: two periods,
-// the longest call (100 ms when none is declared) and one second. A period of 0 is 1.
-inline uint64_t silenceLimitMs(const Spec& spec)
+// its longest call, those of the components served by the same task, and one second. A
+// period of 0 is 1.
+inline uint64_t silenceLimitMs(const Spec& spec, uint64_t otherCallsMs = 0)
 {
     const uint64_t period = spec.periodMs != 0 ? spec.periodMs : 1;
-    const uint64_t call = spec.maxCallMs != 0 ? spec.maxCallMs : 100;
-    return 2 * period + call + 1000;
+    return 2 * period + longestCallMs(spec) + otherCallsMs + 1000;
 }
 
 inline uint32_t keyOf(const std::string& type)

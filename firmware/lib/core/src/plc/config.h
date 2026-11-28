@@ -23,6 +23,8 @@ inline constexpr size_t kMaxBlockTypes = 32;  // types in a registry
 inline constexpr size_t kMaxComponents = 16;  // on a board
 inline constexpr uint32_t kBeginRetryMs = 1000;  // pause after a failed component
 inline constexpr uint32_t kDefaultMaxCallMs = 100;  // for a component that declares none
+// A component whose calls may last longer than this is slow: it gets its own task.
+inline constexpr uint32_t kSlowCallMs = 20;
 // Margin before the cycle declares the service of a component silent.
 inline constexpr uint32_t kServiceSilenceMs = 1000;
 
@@ -37,5 +39,8 @@ inline constexpr uint32_t kCyclesStringCompare = 200;
 inline constexpr uint32_t kCyclesPerComparedByte = 14;  // smallest capacity
 inline constexpr uint16_t kCyclesDefaultCall = 400;     // block that declares no cost
 inline constexpr uint16_t kCyclesStandardBlock = 330;
+// Copy of the retained values after a run, with its check.
+inline constexpr uint32_t kCyclesRetainBase = 500;
+inline constexpr uint32_t kCyclesPerRetainedByte = 24;
 
 }  // namespace plc

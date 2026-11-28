@@ -3,7 +3,6 @@
 namespace plc {
 namespace {
 
-constexpr uint8_t kOutputRegister = 0x01;
 constexpr uint8_t kDirectionRegister = 0x03;  // 1: input
 
 void count(uint32_t& total)

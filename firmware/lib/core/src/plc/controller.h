@@ -10,6 +10,8 @@
 #include <plc/memory.h>
 #include <plc/port_interfaces.h>
 #include <plc/program.h>
+#include <plc/retain_link.h>
+#include <plc/triple_buffer.h>
 #include <plc/types.h>
 
 namespace plc {
@@ -28,6 +30,7 @@ enum class FaultCode : uint8_t {
     kInternal,
     kComponentCritical,
     kWatchdog,
+    kCrash,
 };
 
 struct ControllerConfig {
@@ -63,19 +66,35 @@ struct Fault {
     uint16_t instruction = 0;  // execution faults only, else 0
 };
 
+// What other tasks may know of the controller, as of the end of a cycle.
+struct ControllerStatus {
+    State state;
+    Fault fault;
+    Fault lastFault;
+    uint32_t faultCount;
+    bool hasProgram;
+    ScanStats stats;
+    IoStats io;
+    uint8_t inputs[kMaxBits];   // as read
+    uint8_t outputs[kMaxBits];  // as last written
+};
+
 const char* toString(FaultCode code);
 
-// Only the request functions may be called from another task or core. Everything else,
-// load included, belongs to the task that calls scan, between two cycles.
+// Only the request functions and status may be called from another task or core.
+// Everything else, load included, belongs to the task that calls scan, between two
+// cycles.
 // Very large object (two program buffers), meant for static storage in internal RAM:
 // on ESP32-S3 the atomic operations on the requests use compare-and-swap there, and a
 // spinlock if the object is in external RAM.
 class Controller {
 public:
-    // The ports, the registry and the component link must outlive the controller. The
-    // configuration is copied. Without a link, programs that use components are refused.
+    // The ports, the registry and the links must outlive the controller. The
+    // configuration is copied. Without a component link, programs that use components
+    // are refused; without a retain link, no variable is retained.
     Controller(Clock& clock, IoDriver& io, Watchdog& watchdog, const BlockRegistry& blocks,
-               const ControllerConfig& config, ComponentLink* components = nullptr);
+               const ControllerConfig& config, ComponentLink* components = nullptr,
+               RetainLink* retain = nullptr);
     Controller(const Controller&) = delete;
     Controller& operator=(const Controller&) = delete;
 
@@ -86,6 +105,15 @@ public:
     // duration grows with the size of the binary.
     LoadResult load(const uint8_t* data, size_t size);
 
+    // The free program buffer, of kMaxProgramSize bytes, so that a program can be read
+    // there and loaded from there without another buffer. nullptr when load would be
+    // refused as busy. Its content lasts until the next load. Same task as scan.
+    uint8_t* loadBuffer()
+    {
+        return state_ == State::kStarting || state_ == State::kStop ? binaries_[spare()]
+                                                                    : nullptr;
+    }
+
     // Taken by the next cycle that reads the requests, then forgotten.
     void requestRun() { post(kRunRequest); }
     void requestStop() { post(kStopRequest); }  // wins over a run request
@@ -94,6 +122,13 @@ public:
 
     // One cycle.
     void scan();
+
+    // A fault found outside the cycle, such as the cause of a restart. Same task as scan.
+    // The rest values are written by the next cycle.
+    void reportFault(FaultCode code) { raise(code); }
+
+    // The latest status, unchanged until the next call. For one other task only.
+    const ControllerStatus& status() { return status_.read(); }
 
     State state() const { return state_; }
     Fault fault() const { return fault_; }
@@ -123,12 +158,10 @@ private:
 
     static constexpr size_t kSlots = 2;  // the current program and the one being loaded
 
+    uint8_t spare() const { return active_ == 0 ? 1 : 0; }
     void post(uint32_t request) { requests_.fetch_or(request, std::memory_order_release); }
     static bool acknowledgesCurrentFault(uint32_t requests);
-    uint32_t worstCaseUs(const Program& program) const
-    {
-        return program.worstCaseCycles() / config_.cpuMhz;
-    }
+    uint32_t worstCaseUs(const Program& program) const;
     bool tooSlow(const Program& program) const;
     void recordInterval(uint32_t startUs);
     void readInputs();
@@ -143,6 +176,7 @@ private:
     void checkEarlyOverrun(uint32_t elapsedUs);
     void checkOverrun(uint32_t durationUs);
     void record(uint32_t durationUs);
+    void publishStatus(const OutputImage& written);
     // Enters FAULT; the first fault is kept.
     void raise(FaultCode code, uint16_t instruction = 0);
 
@@ -152,6 +186,7 @@ private:
     const BlockRegistry& blocks_;
     ControllerConfig config_;
     ComponentLink* const components_;
+    RetainLink* const retain_;
 
     // One word, so that the requests and both fault numbers change in a single order on
     // every core.
@@ -167,9 +202,11 @@ private:
     uint8_t outputFailures_ = 0;
     uint8_t overrunStreak_ = 0;
     uint8_t active_ = 0;  // slot of the current program
+    bool booted_ = false;  // a first cycle has run
 
     InputImage readBuffer_ = {};  // a failed read must not touch the program inputs
     Memory memory_;
+    TripleBuffer<ControllerStatus> status_;
     Program programs_[kSlots];
     uint8_t binaries_[kSlots][kMaxProgramSize] = {};
 };

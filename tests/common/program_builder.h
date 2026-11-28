@@ -193,8 +193,8 @@ namespace header {
 constexpr size_t kMagic = 0, kVersion = 4, kHeaderSize = 6, kTotalSize = 8, kCrc = 12,
                  kSourceHash = 16, kInputBits = 24, kOutputBits = 26, kMemoryBits = 28,
                  kInputWords = 30, kOutputWords = 32, kDataCells = 34, kStrings = 36,
-                 kBlocks = 38, kSymbols = 40, kInstructions = 42, kReserved = 44,
-                 kSize = 48;
+                 kBlocks = 38, kSymbols = 40, kInstructions = 42, kRetainedBits = 44,
+                 kRetainedCells = 46, kSize = 48;
 }
 
 constexpr size_t kInstructionSize = 8;
@@ -277,6 +277,8 @@ struct ProgramBuilder {
     uint16_t memoryBits = 0;
     uint16_t inputWords = 0;
     uint16_t outputWords = 0;
+    uint16_t retainedBits = 0;
+    uint16_t retainedCells = 0;
     uint8_t sourceHash[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     std::vector<Instruction> code;
     std::vector<BlockEntry> blocks;
@@ -308,7 +310,8 @@ struct ProgramBuilder {
         append16(out, static_cast<uint16_t>(blocks.size()));
         append16(out, static_cast<uint16_t>(symbols.size()));
         append16(out, static_cast<uint16_t>(code.size()));
-        append32(out, 0);  // reserved
+        append16(out, retainedBits);
+        append16(out, retainedCells);
 
         for (const Instruction& i : code) {
             append8(out, i.opcode);

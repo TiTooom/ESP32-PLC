@@ -323,14 +323,34 @@ static void test_huge_size_argument_is_refused_without_reading()
     }
 }
 
-static void test_header_reserved_bytes()
+static void test_header_retained_counts()
 {
-    for (size_t i = 0; i < 4; ++i) {
-        pb::Binary binary = minimal();
-        binary.setU8(hdr::kReserved + i, 1);
-        binary.fixCrc();
-        EXPECT_ERROR(binary, kReserved, "reserved header byte");
-    }
+    // At most the declared memory bits and data cells.
+    pb::ProgramBuilder builder = pb::minimalProgram();
+    builder.memoryBits = 3;
+    builder.data = {1, 2};
+    builder.retainedBits = 3;
+    builder.retainedCells = 2;
+    const pb::Binary whole = builder.build();
+    static plc::Program program;
+    const plc::BlockRegistry blocks;
+    TEST_ASSERT_TRUE(program.load(whole.bytes.data(), whole.size(), blocks).ok());
+    TEST_ASSERT_EQUAL_UINT16(3, program.retainedBitCount());
+    TEST_ASSERT_EQUAL_UINT16(2, program.retainedDataCount());
+    TEST_ASSERT_EQUAL_HEX32(whole.u32(hdr::kCrc), program.crc());
+
+    builder.retainedBits = 4;
+    EXPECT_ERROR(builder.build(), kLimit, "more retained bits than memory bits");
+    builder.retainedBits = 3;
+    builder.retainedCells = 3;
+    EXPECT_ERROR(builder.build(), kLimit, "more retained cells than data cells");
+
+    // A refused load leaves nothing.
+    const pb::Binary refused = builder.build();
+    TEST_ASSERT_FALSE(program.load(refused.bytes.data(), refused.size(), blocks).ok());
+    TEST_ASSERT_EQUAL_UINT16(0, program.retainedBitCount());
+    TEST_ASSERT_EQUAL_UINT16(0, program.retainedDataCount());
+    TEST_ASSERT_EQUAL_HEX32(0, program.crc());
 }
 
 struct AreaCount {
@@ -503,7 +523,7 @@ int main()
     RUN_TEST(test_data_after_the_last_section);
     RUN_TEST(test_maximum_program_size);
     RUN_TEST(test_huge_size_argument_is_refused_without_reading);
-    RUN_TEST(test_header_reserved_bytes);
+    RUN_TEST(test_header_retained_counts);
     RUN_TEST(test_area_count_limits);
     RUN_TEST(test_data_cell_limit);
     RUN_TEST(test_string_count_limit);

@@ -1108,14 +1108,15 @@ struct Recorder {
         return controller->load(kept.back().data(), kept.back().size());
     }
 
-    // One cycle: one endScan, which tells whether the controller ends it in RUN.
-    void scan(int line)
+    // One cycle: one endScan, which tells whether the controller ends it in RUN. A fault
+    // found by the timing, after it, is told by a second one.
+    void scan(int line, int endScans = 1)
     {
         const UNITY_LINE_TYPE at = static_cast<UNITY_LINE_TYPE>(line);
         const int ends = link.ends;
         const int begins = link.begins;
         controller->scan();
-        UNITY_TEST_ASSERT_EQUAL_INT(ends + 1, link.ends, at, "one endScan per cycle");
+        UNITY_TEST_ASSERT_EQUAL_INT(ends + endScans, link.ends, at, "endScan calls");
         UNITY_TEST_ASSERT(link.stateAtEnd == controller->state(), at, "state changed after");
         UNITY_TEST_ASSERT(link.running == (controller->state() == State::kRun), at, "running");
         UNITY_TEST_ASSERT(link.ended == &controller->memory(), at, "memory of endScan");
@@ -1196,7 +1197,7 @@ static void test_calls_in_every_state()
     r->controller->requestRun();
     r->scan(__LINE__);
     r->io.writeUs = 25000;
-    r->scan(__LINE__);  // overrun found after the write
+    r->scan(__LINE__, 2);  // overrun found after the write
     TEST_ASSERT_TRUE(r->controller->state() == State::kFault);
     r->io.writeUs = 0;
     r->controller->requestAcknowledge();

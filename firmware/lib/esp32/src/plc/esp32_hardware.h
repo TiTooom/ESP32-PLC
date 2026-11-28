@@ -2,6 +2,8 @@
 #pragma once
 
 #include <Wire.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 #include <cstdint>
 
@@ -22,8 +24,9 @@ public:
     bool write(uint8_t pin, bool level) override;
 };
 
-// One bus, used by one task only: the Arduino core waits without limit for a bus that
-// another task holds.
+// One bus, which several tasks may use: each transaction waits for the bus no longer
+// than its own time limit. Nothing may use the Wire object behind its back, since the
+// Arduino core waits without limit.
 class Esp32I2cBus final : public I2cBus {
 public:
     explicit Esp32I2cBus(TwoWire& wire) : wire_(wire) {}
@@ -35,7 +38,12 @@ public:
     bool readRegister(uint8_t address, uint8_t reg, uint8_t& value) override;
 
 private:
+    bool lock();
+    void unlock() { xSemaphoreGive(mutex_); }
+
     TwoWire& wire_;
+    StaticSemaphore_t mutexMemory_ = {};
+    SemaphoreHandle_t mutex_ = nullptr;
     bool ready_ = false;
 };
 

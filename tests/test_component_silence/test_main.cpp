@@ -33,6 +33,10 @@ void tearDown()
 
 // Period 10 ms and the default maximum call: 2 * 10 + 100 + 1000.
 static constexpr uint32_t kLimit = 1120;
+// With one task for several components, each also waits for the calls of the others
+// (100 ms each when none is declared): two components, then the three of the plant.
+static constexpr uint32_t kPairLimit = kLimit + 100;
+static constexpr uint32_t kPlantLimit = kLimit + 200;
 
 static Spec motor(bool critical = false)
 {
@@ -648,7 +652,7 @@ static void test_a_hanging_component_silences_its_neighbours()
     int looks = 0;
     first.onUpdate = [&looks](const int32_t*, int32_t*, bool) {
         rig().scan(true);
-        quiet(kLimit + 1);
+        quiet(kPairLimit + 1);
         expectSilent(__LINE__, 0);
         expectSilent(__LINE__, 1);
         ++looks;
@@ -696,7 +700,7 @@ static void test_a_dead_service_faults_a_critical_run_at_the_limit()
     plant().bootRun();
     plant().serviceThenScan();  // the latest sign of life
     const size_t calls = plant().pump.log.size();
-    for (int i = 0; i < 112; ++i) {
+    for (int i = 0; i < 132; ++i) {
         scanAfter(10);
         plant().expect(State::kRun, __LINE__);
     }
@@ -729,7 +733,7 @@ static void test_the_program_reads_a_silent_component()
     plant().serviceThenScan();
     TEST_ASSERT_EQUAL_UINT8(1, plant().q(0));
     TEST_ASSERT_EQUAL_UINT8(1, plant().q(3));
-    scanAfter(kLimit);
+    scanAfter(kPlantLimit);
     TEST_ASSERT_EQUAL_UINT8(1, plant().q(0));
     TEST_ASSERT_EQUAL_INT16(cf::kNoError, plant().qw(2));
     scanAfter(1);
@@ -770,7 +774,7 @@ static void test_a_service_which_never_starts()
     plant().plc().requestRun();
     scanAfter(10);
     plant().expect(State::kRun, __LINE__);
-    scanAfter(kLimit - 10);
+    scanAfter(kPlantLimit - 10);
     plant().expect(State::kRun, __LINE__);
     scanAfter(1);
     expectCriticalFault(__LINE__);
@@ -805,7 +809,7 @@ static void test_a_dead_service_at_an_automatic_start()
     TEST_ASSERT_TRUE(plant().load(cp::program()).ok());
     plant().scan();
     plant().expect(State::kRun, __LINE__);
-    scanAfter(kLimit);
+    scanAfter(kPlantLimit);
     plant().expect(State::kRun, __LINE__);
     scanAfter(1);
     expectCriticalFault(__LINE__);

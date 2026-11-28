@@ -93,7 +93,7 @@ static void test_program_with_a_refused_load()
 {
     rig().load(vmt::resources({push(1), store(pb::kQ, 0), pb::end()}), __LINE__);
     pb::Binary bad = vmt::resources({push(1), store(pb::kQ, 0), pb::end()}).build();
-    bad.setU8(pb::header::kReserved, 1);
+    bad.setU8(pb::header::kRetainedBits + 1, 1);  // more than the memory bits
     bad.fixCrc();
     const uint8_t* data = rig().buffer.assign(bad.bytes.data(), bad.size());
     TEST_ASSERT_FALSE(rig().program.load(data, bad.size(), rig().blocks).ok());

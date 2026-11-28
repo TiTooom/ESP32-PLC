@@ -3,14 +3,13 @@
 Turn an ESP32 into a **programmable logic controller**, programmed directly from a web
 browser.
 
-> Status: not usable yet. The engine core and the board drivers are written and tested on
-> a PC only (`pio test -e native`, 916 tests passing). Two board profiles are checked
-> and built into the firmware, one build environment per board. The firmware only holds
-> the outputs of the board at rest: it runs no program yet. There is no real component,
-> network or web editor, and nothing has been run on a board. See
-> [the program format](docs/program-format.md),
-> [the board profiles](docs/board-profile.md) and
-> [the board drivers](docs/board-drivers.md).
+> Status: not usable yet. The engine, the board drivers and the runtime are written and
+> tested on a PC only (`pio test -e native`, 992 tests passing). The firmware builds for
+> two ESP32-S3 boards and runs the scan cycle with a stored program, but nothing can send
+> a program to it yet, there is no real component, network or web editor, and **nothing
+> has been run on a board**. See [the program format](docs/program-format.md),
+> [the board profiles](docs/board-profile.md), [the board drivers](docs/board-drivers.md)
+> and [the runtime](docs/runtime.md).
 
 ## Goals
 
@@ -93,8 +92,12 @@ inversion and filter, outputs on chip pins and on TCA9554 expanders, rest values
 start, detection of a silent or restarted expander (see
 [board drivers](docs/board-drivers.md)).
 
-Not implemented yet: the scan task on a board, real components, a watchdog on a board, forcing, network
-values, web API, editor, and the service tasks on a board.
+In `firmware/lib/services/` and `firmware/lib/esp32/`: the scan task, the watchdogs,
+two program slots in flash, retained variables and the fall back after repeated crashes
+(see [the runtime](docs/runtime.md)). The ESP32 code is compiled, not run.
+
+Not implemented yet: real components, forcing, network values, web API, sending a program
+to a board, and the editor.
 
 ### Scan cycle
 
@@ -114,7 +117,7 @@ flowchart LR
 The core cycle reads inputs, applies run, stop and acknowledge requests, shows the
 component values to the program, runs it, writes outputs, tells the components how the
 cycle ended, and measures its time. Forcing and network values are not implemented.
-No task on a board calls the core cycle yet.
+On a board, a dedicated task runs it every 10 ms.
 
 If the program overruns its time limit or hits an error, the controller enters the fault
 state and outputs go to their safe values.
@@ -216,7 +219,8 @@ pio run -e waveshare_esp32_s3_poe_eth_8di_8ro  # Waveshare board
 pio test -e native                             # engine and driver tests on the PC
 ```
 
-The firmware built holds the outputs at rest and runs no program yet.
+The firmware runs the program stored on the board, if any. Nothing can store one yet:
+`-DPLC_DEMO_PROGRAM` builds in a demonstration (see [the runtime](docs/runtime.md)).
 
 Details in [firmware/](firmware/). Board profiles are checked with Python, from the
 repository root:

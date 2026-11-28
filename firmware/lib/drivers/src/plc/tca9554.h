@@ -15,6 +15,7 @@ public:
     static constexpr uint32_t kRefreshMs = 1000;  // everything is written again
     static constexpr uint32_t kRetryMs = 1000;    // pause of a chip that does not answer
     static constexpr uint8_t kFailureLimit = 3;   // failures in a row before the pause
+    static constexpr uint8_t kOutputRegister = 0x01;
 
     // outputs: one bit per channel driven; the others stay inputs. rest: their levels at
     // start. "bus" must outlive this object.

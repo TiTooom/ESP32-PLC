@@ -56,30 +56,39 @@ bool Esp32I2cBus::begin(const BoardI2cBus& bus)
     // from the scan cycle. The Arduino core is built without log (see platformio.ini).
     esp_log_level_set("i2c.master", ESP_LOG_NONE);
     esp_log_level_set("i2c.common", ESP_LOG_NONE);
+    if (mutex_ == nullptr) mutex_ = xSemaphoreCreateMutexStatic(&mutexMemory_);
     ready_ = wire_.begin(static_cast<int>(bus.sda), static_cast<int>(bus.scl), bus.hz);
     if (ready_) wire_.setTimeOut(kI2cTimeoutMs);
     return ready_;
 }
 
+bool Esp32I2cBus::lock()
+{
+    return ready_ && xSemaphoreTake(mutex_, pdMS_TO_TICKS(kI2cTimeoutMs)) == pdTRUE;
+}
+
 bool Esp32I2cBus::writeRegister(uint8_t address, uint8_t reg, uint8_t value)
 {
-    if (!ready_) return false;
+    if (!lock()) return false;
     wire_.beginTransmission(address);
     wire_.write(reg);
     wire_.write(value);
-    return wire_.endTransmission() == 0;
+    const bool done = wire_.endTransmission() == 0;
+    unlock();
+    return done;
 }
 
 bool Esp32I2cBus::readRegister(uint8_t address, uint8_t reg, uint8_t& value)
 {
-    if (!ready_) return false;
+    if (!lock()) return false;
     wire_.beginTransmission(address);
     wire_.write(reg);
     // No stop between the register number and the read.
-    if (wire_.endTransmission(false) != 0) return false;
-    if (wire_.requestFrom(address, static_cast<size_t>(1)) != 1) return false;
-    value = static_cast<uint8_t>(wire_.read());
-    return true;
+    const bool done = wire_.endTransmission(false) == 0 &&
+                      wire_.requestFrom(address, static_cast<size_t>(1)) == 1;
+    if (done) value = static_cast<uint8_t>(wire_.read());
+    unlock();
+    return done;
 }
 
 uint32_t Esp32Clock::nowMs()

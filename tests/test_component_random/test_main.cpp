@@ -150,6 +150,16 @@ struct World {
 };
 #define CHECK(condition, what, part) w.check((condition), (what), (part), __LINE__)
 
+// One task serves all the components: each waits for the calls of the others too.
+uint64_t limitMs(const World& w, int index)
+{
+    uint64_t others = 0;
+    for (int i = 0; i < kParts; ++i) {
+        if (i != index) others += cf::longestCallMs(w.parts[i]->spec);
+    }
+    return cf::silenceLimitMs(w.parts[index]->spec, others);
+}
+
 void cycle(World& w, Totals& totals)
 {
     const plc::State before = w.controller->state();
@@ -161,7 +171,7 @@ void cycle(World& w, Totals& totals)
             m.seenServed = m.served;
             m.seenAt = now;
             m.dead = false;
-        } else if (now - m.seenAt > cf::silenceLimitMs(w.parts[i]->spec)) {
+        } else if (now - m.seenAt > limitMs(w, i)) {
             if (!m.dead) ++totals.serviceSilences;
             m.dead = true;
         }

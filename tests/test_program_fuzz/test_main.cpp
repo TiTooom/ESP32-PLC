@@ -108,7 +108,10 @@ static void checkAcceptedBinary(const pb::Binary& binary)
     TEST_ASSERT_TRUE_MESSAGE(read16(bytes, hdr::kHeaderSize) == 48, where());
     TEST_ASSERT_TRUE_MESSAGE(read32(bytes, hdr::kTotalSize) == bytes.size(), where());
     TEST_ASSERT_TRUE_MESSAGE(read32(bytes, hdr::kCrc) == binary.computeCrc(), where());
-    TEST_ASSERT_TRUE_MESSAGE(read32(bytes, hdr::kReserved) == 0, where());
+    TEST_ASSERT_TRUE_MESSAGE(
+        read16(bytes, hdr::kRetainedBits) <= read16(bytes, hdr::kMemoryBits), where());
+    TEST_ASSERT_TRUE_MESSAGE(
+        read16(bytes, hdr::kRetainedCells) <= read16(bytes, hdr::kDataCells), where());
     const struct {
         size_t offset;
         uint16_t limit;
@@ -687,7 +690,7 @@ static void test_random_content_behind_a_valid_header()
         for (uint32_t n = 0; n < size; ++n) {
             binary.bytes.push_back(rng.percent(zeroes) ? 0 : rng.byte());
         }
-        for (size_t offset = hdr::kInputBits; offset < hdr::kReserved; offset += 2) {
+        for (size_t offset = hdr::kInputBits; offset < hdr::kRetainedBits; offset += 2) {
             const uint16_t value = rng.percent(90) ? static_cast<uint16_t>(rng.below(4))
                                                    : static_cast<uint16_t>(rng.next());
             binary.setU16(offset, rng.percent(40) ? 0 : value);

@@ -101,6 +101,11 @@ public:
     uint16_t blockCount() const { return counts_.blocks; }
     uint16_t symbolCount() const { return counts_.symbols; }
     uint16_t instructionCount() const { return counts_.instructions; }
+    // Retained variables: the first memory bits and the first data cells.
+    uint16_t retainedBitCount() const { return counts_.retainedBits; }
+    uint16_t retainedDataCount() const { return counts_.retainedCells; }
+    // CRC-32 of the binary, which identifies the program; 0 if invalid.
+    uint32_t crc() const { return crc_; }
     // Upper bound of the processor cycles of one run, saturated; 0 if invalid.
     uint32_t worstCaseCycles() const { return worstCaseCycles_; }
     // Declared number of entries of an area; 0 for an unknown area.
@@ -134,6 +139,8 @@ private:
         uint16_t blocks;
         uint16_t symbols;
         uint16_t instructions;
+        uint16_t retainedBits;
+        uint16_t retainedCells;
     };
 
     static constexpr size_t kHeaderSize = 48;
@@ -167,6 +174,7 @@ private:
     size_t dataOffset_ = 0;
     Counts counts_ = {};
     uint32_t worstCaseCycles_ = 0;
+    uint32_t crc_ = 0;
     bool valid_ = false;
     uint64_t components_ = 0;
     const BlockType* blockTypes_[kMaxBlocks] = {};

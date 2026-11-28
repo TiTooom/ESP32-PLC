@@ -57,11 +57,6 @@ void ComponentHost::describe(Slot& slot, const ComponentDescriptor& descriptor)
     slot.periodMs = descriptor.periodMs != 0 ? descriptor.periodMs : 1;
     slot.maxCallMs = descriptor.maxCallMs != 0 ? descriptor.maxCallMs : kDefaultMaxCallMs;
     slot.commandTimeoutMs = descriptor.commandTimeoutMs;
-    // Summed in 64 bits and saturated: a saturated limit is never exceeded.
-    const uint64_t limitMs =
-        2 * static_cast<uint64_t>(slot.periodMs) + slot.maxCallMs + kServiceSilenceMs;
-    slot.silenceLimitMs =
-        limitMs < UINT32_MAX ? static_cast<uint32_t>(limitMs) : UINT32_MAX;
 
     uint8_t inputs = 0;
     while (inputs < descriptor.pinCount &&
@@ -116,7 +111,55 @@ bool ComponentHost::add(const char* name, Component& component)
     slot.nameLength = static_cast<uint8_t>(length);
     slot.component = &component;
     ++count_;
+    assignGroup(slot);
     return true;
+}
+
+// Puts the component in its group, and gives each member of that group the time the cycle
+// waits for a sign of life: the task may first make the calls of all the others.
+void ComponentHost::assignGroup(Slot& slot)
+{
+    const bool alone = layout_ == ServiceLayout::kSplit &&
+                       (slot.critical || slot.maxCallMs > kSlowCallMs);
+    if (alone) {
+        slot.group = static_cast<uint8_t>(groups_++);
+    } else {
+        if (sharedGroup_ < 0) sharedGroup_ = static_cast<int>(groups_++);
+        slot.group = static_cast<uint8_t>(sharedGroup_);
+    }
+
+    uint64_t calls = 0;
+    for (size_t i = 0; i < count_; ++i) {
+        if (slots_[i].group == slot.group) calls += slots_[i].maxCallMs;
+    }
+    for (size_t i = 0; i < count_; ++i) {
+        Slot& member = slots_[i];
+        if (member.group != slot.group) continue;
+        // Summed in 64 bits and saturated: a saturated limit is never exceeded.
+        const uint64_t limitMs =
+            2 * static_cast<uint64_t>(member.periodMs) + calls + kServiceSilenceMs;
+        member.silenceLimitMs =
+            limitMs < UINT32_MAX ? static_cast<uint32_t>(limitMs) : UINT32_MAX;
+    }
+}
+
+uint32_t ComponentHost::groupCallMs(size_t group) const
+{
+    uint64_t calls = 0;
+    for (size_t i = 0; i < count_; ++i) {
+        if (slots_[i].group == group) calls += slots_[i].maxCallMs;
+    }
+    return calls < UINT32_MAX ? static_cast<uint32_t>(calls) : UINT32_MAX;
+}
+
+size_t ComponentHost::firstShortCommandTimeout(uint32_t cyclePeriodMs) const
+{
+    for (size_t i = 0; i < count_; ++i) {
+        const Slot& slot = slots_[i];
+        const uint64_t shortest = 2 * static_cast<uint64_t>(cyclePeriodMs) + slot.periodMs;
+        if (slot.commandTimeoutMs != 0 && slot.commandTimeoutMs <= shortest) return i;
+    }
+    return count_;
 }
 
 // ---- cycle side
@@ -324,7 +367,21 @@ void ComponentHost::prepare(Slot& slot, bool driven)
         slot.service.status.command = slot.orders.read().command;
     }
     // At rest after a failure, and after a success when nothing drives the component.
-    if (failed || !driven) slot.component->safeState();
+    if (failed) {
+        slot.component->safeState();
+    } else if (!driven) {
+        restInTime(slot);
+    }
+    slot.service.anchorMs = clock_.nowMs();
+}
+
+// safeState delays the rest of the other components: too long a call is a failure.
+void ComponentHost::restInTime(Slot& slot)
+{
+    const uint32_t startUs = clock_.nowUs();
+    slot.component->safeState();
+    if (!tooLong(clock_.nowUs() - startUs, slot.maxCallMs)) return;
+    fail(slot, ComponentError::kTimeout);
     slot.service.anchorMs = clock_.nowMs();
 }
 
@@ -401,7 +458,7 @@ bool ComponentHost::rest(Slot& slot, const Orders& orders, uint32_t nowMs, bool 
     }
 
     const bool due = (left || fell) && state.prepared && !atRest;
-    if (due) slot.component->safeState();
+    if (due) restInTime(slot);
     return due;
 }
 
@@ -413,8 +470,9 @@ void ComponentHost::serve(Slot& slot, bool atRest)
     // The orders are read before the clock, so their age is never negative. They stay
     // unchanged until the next read, which only prepare does, after using them.
     const Orders& orders = slot.orders.read();
-    const uint32_t nowMs = clock_.nowMs();
-    rest(slot, orders, nowMs, atRest);
+    uint32_t nowMs = clock_.nowMs();
+    // A rest takes time, and may fail the component.
+    if (rest(slot, orders, nowMs, atRest)) nowMs = clock_.nowMs();
 
     // A cycle which does not drive the component is back after a silence: the error is
     // over, and a component that updates when stopped does so at once.
@@ -445,18 +503,36 @@ void ComponentHost::service(size_t index)
 
 void ComponentHost::serviceAll()
 {
-    static_assert(kMaxComponents <= 32, "one bit per component");
     markUsed();
+    serveMembers(UINT32_MAX);
+}
+
+void ComponentHost::serviceGroup(size_t group)
+{
+    markUsed();
+    uint32_t members = 0;
+    for (size_t i = 0; i < count_; ++i) {
+        if (slots_[i].group == group) members |= 1u << i;
+    }
+    serveMembers(members);
+}
+
+void ComponentHost::serveMembers(uint32_t members)
+{
+    static_assert(kMaxComponents <= 32, "one bit per component");
     // No begin nor update, however long, delays the rest of another component.
     uint32_t rested = 0;
     for (size_t i = 0; i < count_; ++i) {
+        if ((members & (1u << i)) == 0) continue;
         Slot& slot = slots_[i];
         const Orders& orders = slot.orders.read();
         if (rest(slot, orders, clock_.nowMs(), false)) rested |= 1u << i;
         publish(slot);  // not a sign of life: the component is served below
     }
     // Each one reads its orders again: a cycle may have run meanwhile.
-    for (size_t i = 0; i < count_; ++i) serve(slots_[i], (rested & (1u << i)) != 0);
+    for (size_t i = 0; i < count_; ++i) {
+        if ((members & (1u << i)) != 0) serve(slots_[i], (rested & (1u << i)) != 0);
+    }
 }
 
 }  // namespace plc

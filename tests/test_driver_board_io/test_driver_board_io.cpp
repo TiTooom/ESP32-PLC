@@ -2,6 +2,7 @@
 #include <unity.h>
 
 #include <plc/board_io.h>
+#include <plc/board_rest.h>
 #include <plc/controller.h>
 #include <plc/standard_blocks.h>
 
@@ -336,6 +337,43 @@ static void test_unusable_descriptions_drive_nothing()
     expectRefused();
 }
 
+// --- before a restart ---
+
+static void test_rest_can_be_forced_without_the_driver()
+{
+    TEST_ASSERT_TRUE(make().begin());
+    TEST_ASSERT_TRUE(io->writeOutputs(image({1, 0, 1, 1, 0})));
+    plc::restOutputs(bench->board, bench->pins, bench->buses, 2);
+    expectWires(kAtRest);
+}
+
+static void test_forced_rest_stops_at_the_first_failure_of_a_bus()
+{
+    TEST_ASSERT_TRUE(make().begin());
+    TEST_ASSERT_TRUE(io->writeOutputs(image({1, 0, 1, 1, 0})));
+    bench->first.failTransactions = FakeI2c::kForever;
+    const uint32_t before = bench->first.transactions;
+    plc::restOutputs(bench->board, bench->pins, bench->buses, 2);
+    TEST_ASSERT_EQUAL_UINT32(before + 1, bench->first.transactions);
+    // The pins and the other bus are at rest.
+    TEST_ASSERT_TRUE(bench->pins.levels[10]);
+    TEST_ASSERT_TRUE(bench->pins.levels[11]);
+    TEST_ASSERT_EQUAL_INT(1, bench->second.chips[0x21].driven(0));
+}
+
+static void test_forced_rest_ignores_what_it_cannot_use()
+{
+    static BoardOutput outputs[5];
+    std::copy(kOutputs, kOutputs + 5, outputs);
+    outputs[0].expander = 7;
+    outputs[1].gpio = plc::kNoPin;
+    outputs[2].channel = 9;
+    bench->board.outputs = outputs;
+    plc::restOutputs(bench->board, bench->pins, nullptr, 0);
+    TEST_ASSERT_EQUAL_UINT32(0, bench->first.transactions + bench->second.transactions);
+    TEST_ASSERT_TRUE(bench->pins.levels[11]);
+}
+
 // --- behind the controller ---
 
 namespace {
@@ -596,6 +634,9 @@ int main()
     RUN_TEST(test_expander_without_output_is_left_alone);
     RUN_TEST(test_board_without_anything);
     RUN_TEST(test_unusable_descriptions_drive_nothing);
+    RUN_TEST(test_rest_can_be_forced_without_the_driver);
+    RUN_TEST(test_forced_rest_stops_at_the_first_failure_of_a_bus);
+    RUN_TEST(test_forced_rest_ignores_what_it_cannot_use);
     RUN_TEST(test_controller_keeps_the_board_at_rest_in_stop);
     RUN_TEST(test_dead_expander_faults_the_controller_within_the_refresh);
     RUN_TEST(test_one_lost_transaction_is_not_a_fault);

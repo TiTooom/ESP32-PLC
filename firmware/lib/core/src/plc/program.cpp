@@ -17,7 +17,7 @@ constexpr size_t kTotalSizeOffset = 8;
 constexpr size_t kCrcOffset = 12;
 constexpr size_t kCrcSize = 4;
 constexpr size_t kCountsOffset = 24;
-constexpr size_t kReservedOffset = 44;
+constexpr size_t kRetainedOffset = 44;  // bits, then cells
 constexpr uint16_t kFormatVersion = 1;
 
 // Fixed part of the section entries.
@@ -128,6 +128,7 @@ void Program::clear()
     dataOffset_ = 0;
     counts_ = Counts{};
     worstCaseCycles_ = 0;
+    crc_ = 0;
     components_ = 0;
     std::fill_n(blockTypes_, kMaxBlocks, nullptr);
 }
@@ -150,9 +151,7 @@ LoadResult Program::readHeader(const uint8_t* data, size_t size)
     if (readU32(data + kCrcOffset) != fileCrc(data, size)) {
         return failure(LoadError::kBadCrc, kCrcOffset);
     }
-    for (size_t at = kReservedOffset; at < kHeaderSize; ++at) {
-        if (data[at] != 0) return failure(LoadError::kReserved, at);
-    }
+    crc_ = readU32(data + kCrcOffset);
 
     // In header order.
     const struct {
@@ -173,6 +172,14 @@ LoadResult Program::readHeader(const uint8_t* data, size_t size)
         at += 2;
     }
     if (counts_.instructions == 0) return failure(LoadError::kLimit, at - 2);
+    counts_.retainedBits = readU16(data + kRetainedOffset);
+    if (counts_.retainedBits > counts_.memoryBits) {
+        return failure(LoadError::kLimit, kRetainedOffset);
+    }
+    counts_.retainedCells = readU16(data + kRetainedOffset + 2);
+    if (counts_.retainedCells > counts_.dataCells) {
+        return failure(LoadError::kLimit, kRetainedOffset + 2);
+    }
 
     data_ = data;
     size_ = size;

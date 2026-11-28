@@ -5,7 +5,7 @@ PLC engine and drivers (PlatformIO project).
 ## Status
 
 - `lib/core/`: engine core, no Arduino code. Tested on a PC only:
-  `pio test -e native` passes (916 tests with the drivers). It contains:
+  `pio test -e native` passes (992 tests with the drivers and services). It contains:
   - types, CRC-32, block registry, program validation against
     [docs/program-format.md](../docs/program-format.md), memory image, virtual machine;
   - the nine standard blocks (TON, TOF, TP, CTU, CTD, R_TRIG, F_TRIG, SR, RS);
@@ -21,19 +21,19 @@ PLC engine and drivers (PlatformIO project).
   `plc/hardware.h` what the drivers need from the chip.
 - `lib/drivers/`: [board drivers](../docs/board-drivers.md), no Arduino code: digital
   inputs, outputs on pins and TCA9554 expanders. Tested on a PC.
-- `lib/esp32/`: pins, I2C bus and clock of an ESP32. Compiled only.
+- `lib/services/`: [runtime](../docs/runtime.md) logic, no Arduino code: program slots,
+  retained variables, crash count and the loop of the station. Tested on a PC.
+- `lib/esp32/`: pins, I2C bus, clock, flash storage, watchdog and tasks of an ESP32.
+  Compiled only.
 - `scripts/`: [board profiles](../docs/board-profile.md). `board_profile.py` checks
   their structure, `board_rules.py` their pins, names and references,
   `board_header.py` writes the C++ header of a board, and `pio_board.py` runs all of this
   before a board environment is compiled.
-- Not connected yet: `src/main.cpp` puts the outputs of the board at rest first, then
-  writes them again every 100 ms. It runs no program: no task runs the scan cycle or the
-  component services on a board. There are no real components, network or web server.
-- Known limit, for the next milestone: with a single service task, a slow component can
-  make its neighbours look silent.
-- Size, measured by compilation only on ESP32-S3 (not flashed): the controller needs
-  about 88 KB of static RAM, the component host about 13.6 KB. Flash size has not been
-  measured since the earlier probe of the core.
+- `src/main.cpp` builds the station: outputs at rest first, then the stored program, the
+  component tasks (no component yet), the scan task and the supervisor. `loop()` prints
+  the state and the scan time.
+- RAM, measured by compilation only on ESP32-S3: about 135 KB of static internal RAM out
+  of 320 KB, of which the controller takes about 90 KB.
 - Nothing has been run on a board. `pio run` compiles for the two board environments.
 
 Pinned platform: pioarduino 55.03.311 (Arduino-ESP32 3.3.11).

@@ -34,19 +34,21 @@ const char* toString(FaultCode code)
         case FaultCode::kInternal: return "internal error";
         case FaultCode::kComponentCritical: return "critical component failure";
         case FaultCode::kWatchdog: return "watchdog reset";
+        case FaultCode::kCrash: return "crash restart";
     }
     return "unknown fault";
 }
 
 Controller::Controller(Clock& clock, IoDriver& io, Watchdog& watchdog,
                        const BlockRegistry& blocks, const ControllerConfig& config,
-                       ComponentLink* components)
+                       ComponentLink* components, RetainLink* retain)
     : clock_(clock),
       io_(io),
       watchdog_(watchdog),
       blocks_(blocks),
       config_(config),
-      components_(components)
+      components_(components),
+      retain_(retain)
 {
     config_.periodMs = std::clamp(config_.periodMs, kMinPeriodMs, kMaxPeriodMs);
     config_.overrunLimit = std::max<uint8_t>(config_.overrunLimit, 1);
@@ -62,19 +64,33 @@ LoadResult Controller::load(const uint8_t* data, size_t size)
     if (data == nullptr) return {LoadError::kTruncated, 0};
 
     // The copy is validated, so later changes of the caller's buffer have no effect.
-    const uint8_t spare = active_ == 0 ? 1 : 0;
-    std::memcpy(binaries_[spare], data, size);
+    const uint8_t target = spare();
+    if (data != binaries_[target]) std::memmove(binaries_[target], data, size);
     const LoadResult result =
-        programs_[spare].load(binaries_[spare], size, blocks_, components_);
+        programs_[target].load(binaries_[target], size, blocks_, components_);
     if (!result.ok()) return result;
-    if (tooSlow(programs_[spare])) return {LoadError::kTooSlow, 0};
+    if (tooSlow(programs_[target])) return {LoadError::kTooSlow, 0};
 
-    active_ = spare;
+    active_ = target;
     memory_.reset(programs_[active_]);
+    if (retain_ != nullptr) retain_->restore(programs_[active_], memory_);
     if (components_ != nullptr) components_->bind(programs_[active_]);
     // A run asked before this point was not meant for this program.
     requests_.fetch_and(~kRunRequest, std::memory_order_acq_rel);
     return result;
+}
+
+// The run of the program and, with retained variables, their copy.
+uint32_t Controller::worstCaseUs(const Program& program) const
+{
+    uint64_t cycles = program.worstCaseCycles();
+    const uint32_t kept =
+        program.retainedBitCount() + program.retainedDataCount() * sizeof(int32_t);
+    if (retain_ != nullptr && kept != 0) {
+        cycles += kCyclesRetainBase + static_cast<uint64_t>(kCyclesPerRetainedByte) * kept;
+    }
+    const uint64_t us = cycles / config_.cpuMhz;
+    return us < UINT32_MAX ? static_cast<uint32_t>(us) : UINT32_MAX;
 }
 
 bool Controller::tooSlow(const Program& program) const
@@ -116,7 +132,8 @@ void Controller::scan()
     watchdog_.feed();
 
     // The first cycle only puts the outputs at rest.
-    const bool booting = state_ == State::kStarting;
+    const bool booting = !booted_;
+    booted_ = true;
     // Before the requests: entering RUN restarts the statistics and drops this interval.
     if (!booting) recordInterval(startUs);
     previousStartUs_ = startUs;
@@ -130,19 +147,45 @@ void Controller::scan()
 
     const bool driven = state_ == State::kRun && !booting;
     const bool faultedBeforeWrite = state_ == State::kFault;
-    writeOutputs(driven ? memory_.output : config_.safeOutputs);
-
-    // Unsigned difference: correct when the counter wraps.
-    const uint32_t durationUs = clock_.nowUs() - startUs;
-    if (state_ == State::kRun && !booting) checkOverrun(durationUs);
-    // Fault found by the write or by the timing: rest values in the same cycle.
-    if (state_ == State::kFault && !faultedBeforeWrite) writeOutputs(config_.safeOutputs);
+    const OutputImage* written = driven ? &memory_.output : &config_.safeOutputs;
+    writeOutputs(*written);
+    // Fault found by this write: rest values in the same cycle.
+    if (state_ == State::kFault && !faultedBeforeWrite) {
+        written = &config_.safeOutputs;
+        writeOutputs(*written);
+    }
     // After every decision: the components hear of a stop or a fault in this cycle.
     // The first cycle drives nothing, even when it ends in RUN.
-    if (components_ != nullptr) {
-        components_->endScan(memory_, state_ == State::kRun && !booting);
+    const bool told = state_ == State::kRun && !booting;
+    if (components_ != nullptr) components_->endScan(memory_, told);
+
+    // Unsigned difference: correct when the counter wraps. The end of the exchange with
+    // the components is part of the cycle.
+    const uint32_t durationUs = clock_.nowUs() - startUs;
+    if (told) checkOverrun(durationUs);
+    // Fault found by the timing: rest values, and the components are told again.
+    if (told && state_ == State::kFault) {
+        written = &config_.safeOutputs;
+        writeOutputs(*written);
+        if (components_ != nullptr) components_->endScan(memory_, false);
     }
     record(durationUs);
+    publishStatus(*written);
+}
+
+void Controller::publishStatus(const OutputImage& written)
+{
+    ControllerStatus& status = status_.writeSlot();
+    status.state = state_;
+    status.fault = fault_;
+    status.lastFault = lastFault_;
+    status.faultCount = faultCount_;
+    status.hasProgram = hasProgram();
+    status.stats = stats_;
+    status.io = ioStats_;
+    std::memcpy(status.inputs, memory_.input.bits, sizeof(status.inputs));
+    std::memcpy(status.outputs, written.bits, sizeof(status.outputs));
+    status_.publish();
 }
 
 // Shows the components to the program, in every state, and faults a run before the
@@ -200,6 +243,7 @@ void Controller::enterRun()
     const Program& program = programs_[active_];
     if (!program.valid()) return;
     memory_.reset(program);
+    if (retain_ != nullptr) retain_->restore(program, memory_);
     stats_ = ScanStats{};
     overrunStreak_ = 0;
     state_ = State::kRun;
@@ -218,6 +262,7 @@ void Controller::execute(uint32_t nowMs)
     const ExecResult result = run(programs_[active_], memory_, nowMs);
     switch (result.error) {
         case ExecError::kNone:
+            if (retain_ != nullptr) retain_->capture(programs_[active_], memory_);
             return;
         case ExecError::kDivisionByZero:
             raise(FaultCode::kDivisionByZero, result.instruction);

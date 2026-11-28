@@ -32,6 +32,12 @@ protected:
     ~ComponentLink() = default;
 };
 
+// How the components are shared between service tasks, called groups.
+enum class ServiceLayout : uint8_t {
+    kSingleTask,  // one group: serviceAll
+    kSplit,  // one group per critical or slow component, one for the others: serviceGroup
+};
+
 // Two sides which may run on different cores. The cycle side (find and the ComponentLink
 // functions) never calls a component. The service side (service, serviceAll) is the only
 // one that does. After the start they share only triple buffers, the flag that closes add,
@@ -43,7 +49,10 @@ protected:
 // Large object (several KB), meant for static storage in internal RAM.
 class ComponentHost : public ComponentLink {
 public:
-    explicit ComponentHost(Clock& clock) : clock_(clock) {}
+    explicit ComponentHost(Clock& clock, ServiceLayout layout = ServiceLayout::kSingleTask)
+        : clock_(clock), layout_(layout)
+    {
+    }
     ComponentHost(const ComponentHost&) = delete;
     ComponentHost& operator=(const ComponentHost&) = delete;
 
@@ -66,6 +75,15 @@ public:
     void service(size_t index);
     // First puts at rest every component that has to be, then serves each of them.
     void serviceAll();
+    // The same for the components of one group. Each group belongs to one task.
+    void serviceGroup(size_t group);
+    // Groups in use, and the longest time the calls of one of them may take in a pass.
+    size_t groupCount() const { return groups_; }
+    uint32_t groupCallMs(size_t group) const;
+    // Index of the first component whose commandTimeoutMs does not exceed two cycle
+    // periods and its own period, so that it would see silences which are not; count()
+    // if every timeout is long enough.
+    size_t firstShortCommandTimeout(uint32_t cyclePeriodMs) const;
 
 private:
     static constexpr size_t kStatusPins = 2;   // valid, error
@@ -136,6 +154,7 @@ private:
         uint32_t maxCallMs = 0;
         uint32_t commandTimeoutMs = 0;
         uint32_t silenceLimitMs = 0;  // longest time without a sign of life of the service
+        uint8_t group = 0;
         PinInfo pins[kMaxPins] = {};  // as seen by a program
         BlockType type = {};
 
@@ -158,11 +177,17 @@ private:
     void markUsed() { used_.store(1, std::memory_order_relaxed); }
     bool rest(Slot& slot, const Orders& orders, uint32_t nowMs, bool atRest);
     void serve(Slot& slot, bool atRest);
+    void serveMembers(uint32_t members);  // one bit per slot
+    void restInTime(Slot& slot);
+    void assignGroup(Slot& slot);
     void prepare(Slot& slot, bool driven);
     void update(Slot& slot, const Orders& orders, uint32_t nowMs);
 
     Clock& clock_;
+    const ServiceLayout layout_;
     size_t count_ = 0;
+    size_t groups_ = 0;        // written by add, then only read
+    int sharedGroup_ = -1;     // written by add: group of the components without their own
     // Set by both sides, read by add. It only refuses an add made after a use that the
     // caller has already ordered before it: no data depends on it, so relaxed is enough.
     std::atomic<uint32_t> used_{0};
