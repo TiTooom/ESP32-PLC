@@ -238,16 +238,20 @@ outputs in their safe state. This restart is planned, not yet tested.
 
 ## Build
 
-With [PlatformIO](https://platformio.org/):
+With [PlatformIO](https://platformio.org/) and [Node.js](https://nodejs.org/) 24 or
+later, which builds the web page held by the firmware:
 
 ```sh
-cd firmware
+cd web-editor
+npm ci                                         # once
+cd ../firmware
 pio run                                        # ESP32-S3-DevKitC-1
 pio run -e waveshare_esp32_s3_poe_eth_8di_8ro  # Waveshare board
 pio test -e native                             # engine and driver tests on the PC
 ```
 
-The editor is tested with Node.js: see [web-editor/](web-editor/).
+The editor is tested with Node.js, and its page can be tried on a PC without a board:
+see [web-editor/](web-editor/).
 
 The firmware runs the program stored on the board, sent through
 [the web API](docs/api.md#trying-it). It starts by itself only if asked
@@ -278,7 +282,8 @@ python firmware/scripts/board_profile.py
    Ethernet and Wi-Fi station to be tried.
 4. Web ladder editor and live view. In progress: the
    [project format](docs/project-format.md), its check and its compiler, tested on the
-   engine. No page yet.
+   engine; the page served by the board, with the first password and the login, tried on
+   a PC. No ladder editor yet.
 5. GRAFCET editor.
 6. Code blocks.
 7. Network protocols: OPC UA, Modbus, TCP text client.

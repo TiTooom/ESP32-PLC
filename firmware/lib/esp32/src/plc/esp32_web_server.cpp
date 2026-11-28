@@ -13,7 +13,7 @@ namespace {
 constexpr char kLivePath[] = "/api/live";
 constexpr char kJson[] = "application/json";
 
-// After a request, so that the idle task of the core runs between two hashes.
+// After a request, so that the idle task of the core runs between two of them.
 constexpr uint32_t kRestMs = 10;
 
 // Headers of a request, each empty if absent. One longer than its place reads as "?",
@@ -159,12 +159,45 @@ bool Esp32WebServer::start(uint16_t clients, int core, unsigned priority, size_t
         route.method = method;
         registered = httpd_register_uri_handler(started, &route) == ESP_OK && registered;
     }
+    route = {};
+    route.uri = "/";
+    route.method = HTTP_GET;
+    route.handler = &Esp32WebServer::onPage;
+    route.user_ctx = this;
+    registered = httpd_register_uri_handler(started, &route) == ESP_OK && registered;
     if (!registered) {
         httpd_stop(started);
         server_ = nullptr;
         return false;
     }
     return true;
+}
+
+esp_err_t Esp32WebServer::onPage(httpd_req_t* request)
+{
+    return static_cast<Esp32WebServer*>(request->user_ctx)->page(request);
+}
+
+// The same for everybody and holding nothing of the board: no login, no lock.
+esp_err_t Esp32WebServer::page(httpd_req_t* request)
+{
+    if (request->content_len != 0) return ESP_FAIL;  // a body that nothing reads
+    const int socket = httpd_req_to_sockfd(request);
+    handler_.transferDone(socket);
+    if (httpd_resp_set_type(request, "text/html; charset=utf-8") != ESP_OK ||
+        httpd_resp_set_hdr(request, "Content-Encoding", "gzip") != ESP_OK ||
+        httpd_resp_set_hdr(request, "Cache-Control", "no-store") != ESP_OK ||
+        httpd_resp_set_hdr(request, "X-Content-Type-Options", "nosniff") != ESP_OK ||
+        httpd_resp_set_hdr(request, "X-Frame-Options", "DENY") != ESP_OK ||
+        httpd_resp_set_hdr(request, "Referrer-Policy", "no-referrer") != ESP_OK ||
+        httpd_resp_set_hdr(request, "Content-Security-Policy", page_.policy) != ESP_OK) {
+        return ESP_FAIL;
+    }
+    const esp_err_t sent = httpd_resp_send(request, reinterpret_cast<const char*>(page_.data),
+                                           static_cast<ssize_t>(page_.size));
+    handler_.transferDone(socket);
+    vTaskDelay(pdMS_TO_TICKS(kRestMs));
+    return sent;
 }
 
 esp_err_t Esp32WebServer::onRequest(httpd_req_t* request)

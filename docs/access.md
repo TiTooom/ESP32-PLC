@@ -43,6 +43,13 @@ A login opens a session, named by a random token of 32 hexadecimal characters.
 - A session ends after 30 minutes without a request, and 12 hours after its login.
 - Changing or erasing the password ends every session, the caller's too.
 - Sessions are kept in memory: a restart ends them all.
+- The page keeps the token in the storage of its tab (`sessionStorage`): it survives a
+  reload and ends with the tab, unless the browser restores a closed tab. Logging out
+  forgets it, even without an answer of the board; the page then says that the session
+  still lives there.
+- The page asks the board for its status every 2 s. After a change of network, the token
+  goes to whatever answers at the same address, until the page is told it is no session
+  there. Part of trusting the network.
 
 ## Wrong passwords
 

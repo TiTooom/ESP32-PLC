@@ -1,0 +1,219 @@
+// The web API of the board (docs/api.md), as the page uses it. Nothing here throws: each
+// call gives a value, or the code of what went wrong. Answers are checked before use.
+
+export type Fetcher = (path: string, init?: RequestInit) => Promise<Response>;
+
+// Where the token of the session is kept.
+export interface TokenStore {
+  get(): string | null;
+  set(token: string | null): void;
+}
+
+// error: a code of the board, "unreachable" without an answer, "badAnswer" for one that
+// cannot be read. waitS: seconds to wait, with the error "wait".
+export type Result<T> = { ok: true; value: T } | { ok: false; error: string; waitS?: number };
+
+export interface Session {
+  api: number;
+  password: "none" | "set" | "damaged";
+  loggedIn: boolean;
+}
+
+export interface BoardInfo {
+  id: string;
+  name: string;
+  verified: boolean;
+  inputs: string[];
+  outputs: string[];
+}
+
+export interface Status {
+  state: "STARTING" | "STOP" | "RUN" | "FAULT";
+  fault: { code: string };
+  program: { present: boolean };
+  scan: { lastUs: number; maxUs: number };
+  inputs: string; // "0" and "1", in the order of the board
+  outputs: string;
+  network: {
+    plant: "none" | "ethernet" | "wifi";
+    hotspot: boolean;
+    configured: boolean;
+    factoryHotspotPassword: boolean;
+  };
+}
+
+export const kPasswordBytes = { least: 8, most: 64 } as const;
+
+// What the board would refuse in a new password, or null.
+export function checkPassword(password: string): "short" | "long" | "characters" | null {
+  // Control characters, and halves of a pair, which the board cannot read.
+  if (/[\u0000-\u001f\u007f]|\p{Surrogate}/u.test(password)) return "characters";
+  const size = new TextEncoder().encode(password).length;
+  if (size < kPasswordBytes.least) return "short";
+  return size > kPasswordBytes.most ? "long" : null;
+}
+
+const kToken = /^[0-9a-f]{32}$/;
+// Longer than the board takes to answer: 10 s for each transfer.
+const kTimeoutMs = 25000;
+
+type Fields = Record<string, unknown>;
+// The value of an answer, or undefined if it does not have the expected form.
+type Reader<T> = (answer: Fields) => T | undefined;
+
+const isFields = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isText = (value: unknown): value is string => typeof value === "string";
+const isFlag = (value: unknown): value is boolean => typeof value === "boolean";
+const isCount = (value: unknown): value is number => Number.isInteger(value);
+const isBits = (value: unknown): value is string => isText(value) && /^[01]*$/.test(value);
+const isTexts = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isText);
+const oneOf = <T extends string>(value: unknown, values: readonly T[]): value is T =>
+  values.includes(value as T);
+
+const readSession: Reader<Session> = ({ api, password, loggedIn }) =>
+  isCount(api) && oneOf(password, ["none", "set", "damaged"] as const) && isFlag(loggedIn)
+    ? { api, password, loggedIn }
+    : undefined;
+
+const readBoard: Reader<BoardInfo> = ({ id, name, verified, inputs, outputs }) =>
+  isText(id) && isText(name) && isFlag(verified) && isTexts(inputs) && isTexts(outputs)
+    ? { id, name, verified, inputs, outputs }
+    : undefined;
+
+const readStatus: Reader<Status> = ({ state, fault, program, scan, inputs, outputs, network }) => {
+  if (!oneOf(state, ["STARTING", "STOP", "RUN", "FAULT"] as const)) return undefined;
+  if (!isFields(fault) || !isFields(program) || !isFields(scan) || !isFields(network)) {
+    return undefined;
+  }
+  const { code } = fault;
+  const { present } = program;
+  const { lastUs, maxUs } = scan;
+  const { plant, hotspot, configured, factoryHotspotPassword } = network;
+  if (!isText(code) || !isFlag(present) || !isCount(lastUs) || !isCount(maxUs)) return undefined;
+  if (!isBits(inputs) || !isBits(outputs)) return undefined;
+  if (!oneOf(plant, ["none", "ethernet", "wifi"] as const)) return undefined;
+  if (!isFlag(hotspot) || !isFlag(configured) || !isFlag(factoryHotspotPassword)) return undefined;
+  return {
+    state,
+    fault: { code },
+    program: { present },
+    scan: { lastUs, maxUs },
+    inputs,
+    outputs,
+    network: { plant, hotspot, configured, factoryHotspotPassword },
+  };
+};
+
+const readToken: Reader<string> = ({ token }) =>
+  isText(token) && kToken.test(token) ? token : undefined;
+
+const readNothing: Reader<null> = () => null;
+
+export class Client {
+  private readonly fetcher: Fetcher;
+  private readonly tokens: TokenStore;
+  private readonly timeoutMs: number;
+
+  constructor(fetcher: Fetcher, tokens: TokenStore, timeoutMs: number = kTimeoutMs) {
+    this.fetcher = fetcher;
+    this.tokens = tokens;
+    this.timeoutMs = timeoutMs;
+  }
+
+  async session(): Promise<Result<Session>> {
+    const asked = this.tokens.get();
+    const result = await this.call("GET", "/api/session", readSession);
+    if (result.ok && !result.value.loggedIn) this.forget(asked);
+    return result;
+  }
+
+  // Creates the first password of a board, and logs in.
+  createPassword(password: string): Promise<Result<null>> {
+    return this.open("/api/password", password);
+  }
+
+  login(password: string): Promise<Result<null>> {
+    return this.open("/api/login", password);
+  }
+
+  // The token is forgotten even if the board does not answer.
+  async logout(): Promise<Result<null>> {
+    const result = await this.call("POST", "/api/logout", readNothing);
+    this.tokens.set(null);
+    return result;
+  }
+
+  board(): Promise<Result<BoardInfo>> {
+    return this.call("GET", "/api/board", readBoard);
+  }
+
+  // Does not keep the session alive: it ends after 30 minutes without another request.
+  status(): Promise<Result<Status>> {
+    return this.call("GET", "/api/status", readStatus);
+  }
+
+  // Forgets the token that a request carried, unless a later login replaced it: answers
+  // may come late.
+  private forget(carried: string | null): void {
+    if (this.tokens.get() === carried) this.tokens.set(null);
+  }
+
+  private async open(path: string, password: string): Promise<Result<null>> {
+    const result = await this.call("POST", path, readToken, { password });
+    if (!result.ok) return result;
+    this.tokens.set(result.value);
+    return { ok: true, value: null };
+  }
+
+  private async call<T>(
+    method: string,
+    path: string,
+    read: Reader<T>,
+    body?: object,
+  ): Promise<Result<T>> {
+    const headers: Record<string, string> = {};
+    const stored = this.tokens.get();
+    const token = stored !== null && kToken.test(stored) ? stored : null;
+    if (token !== null) headers.Authorization = `Bearer ${token}`;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+
+    const giveUp = new AbortController();
+    const timer = setTimeout(() => giveUp.abort(), this.timeoutMs);
+    let status: number;
+    let text: string;
+    try {
+      const response = await this.fetcher(path, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        cache: "no-store",
+        signal: giveUp.signal,
+      });
+      status = response.status;
+      text = await response.text();
+    } catch {
+      return { ok: false, error: "unreachable" };
+    } finally {
+      clearTimeout(timer);
+    }
+
+    let answer: unknown;
+    try {
+      answer = JSON.parse(text);
+    } catch {
+      return { ok: false, error: "badAnswer" };
+    }
+    if (!isFields(answer)) return { ok: false, error: "badAnswer" };
+
+    if (status >= 200 && status < 300) {
+      const value = read(answer);
+      return value === undefined ? { ok: false, error: "badAnswer" } : { ok: true, value };
+    }
+    const { error, waitS } = answer;
+    if (!isText(error)) return { ok: false, error: "badAnswer" };
+    if (error === "not_logged_in") this.forget(stored);
+    return isCount(waitS) ? { ok: false, error, waitS } : { ok: false, error };
+  }
+}

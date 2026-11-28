@@ -28,13 +28,15 @@ PLC engine and drivers (PlatformIO project).
   [login](../docs/access.md) and the routes of the [web API](../docs/api.md). Tested on
   a PC.
 - `lib/esp32/`: pins, I2C bus, clock, flash storage, watchdog, tasks, component
-  resources, cryptography, Wi-Fi, Ethernet and web server of an ESP32.
+  resources, cryptography, Wi-Fi, Ethernet and web server of an ESP32. The server also
+  gives the [page](../docs/api.md#the-page) of the web interface.
 - `components/`: [components](../docs/components.md), one folder each: the template and
   the SHT3x sensor.
 - `scripts/`: [board profiles](../docs/board-profile.md). `board_profile.py` checks
   their structure, `board_rules.py` their pins, names and references,
   `board_header.py` writes the C++ header of a board, and `pio_board.py` runs all of this
-  before a board environment is compiled.
+  before a board environment is compiled. `web_page.py`, run by `pio_web.py`, builds the
+  [web editor](../web-editor/) and writes its page into a C++ header.
 - `src/main.cpp` builds the station: outputs at rest first, then the stored program, the
   component tasks (the published boards declare no component), the scan task, the
   supervisor, then the web: interfaces, server and web task, which prints the state, the
@@ -63,6 +65,12 @@ The `native` environment enables undefined-behaviour checks: `-fsanitize=undefin
 `-D_GLIBCXX_ASSERTIONS` (bounds checks in the C++ library). These checks depend on the
 compiler: on the development PC (TDM-GCC 10.3) the undefined-behaviour check works, but
 AddressSanitizer is not available.
+
+A board build also builds the web page, with [Node.js](https://nodejs.org/) 24 or
+later. First run `npm ci` in [`../web-editor/`](../web-editor/), and again when its tools
+change. To build a firmware
+without the page, add `custom_web_page = no` to the environment, for instance in
+`platformio_local.ini`. The host tests need neither.
 
 From this folder:
 

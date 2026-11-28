@@ -3,12 +3,31 @@
 The contract between the web interface and the board. The routes are in
 `firmware/lib/services/` (`plc/api.h`) and are tested on a PC. The server of the chip
 (`plc/esp32_web_server.h`) has been tried on an ESP32-S3-DevKitC-1 through its access
-point. There is no web
-page yet: the API is used by hand or by a script.
+point. [The page](#the-page) uses it; it has been tried in a browser on a PC, **not yet
+served by a board**.
+
+## The page
+
+`GET /` gives the web interface: one HTML file holding its style and its code
+([ADR-0010](adr/0010-web-page.md)), built with the firmware from `web-editor/`.
+
+- No login: it is the same for everybody and holds nothing of the board. It is served on
+  the same networks as the API.
+- Always compressed (`Content-Encoding: gzip`), whatever the request accepts.
+- `Content-Security-Policy` allows its own style and code, by their hash, and requests to
+  the board only. Also `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
+- The server reads 1024 bytes of request headers at most. A browser holding large cookies
+  for the address of the board, left by another device, would be refused. What browsers
+  send has not been measured on a board.
+- Like any answer, the page must leave within 10 s, and the server sends one answer at a
+  time. A slow reader delays the others, without a login, and a page near its budget of
+  500 KB would not pass a slow link. To be measured on a board.
 
 ## General rules
 
-- HTTP/1.1 without TLS, for trusted networks only. All paths start with `/api/`.
+- HTTP/1.1 without TLS, for trusted networks only. All paths of the API start with
+  `/api/`.
 - JSON in UTF-8. A request with a JSON body has `Content-Type: application/json` and
   holds **one flat object**: strings, `true`, `false` and whole numbers from 0 to
   4294967295. No nested value, no `null`, no repeated or unknown key. 1024 bytes at most.

@@ -28,9 +28,9 @@ struct WebBuffers {
 // Never stopped. Its own task answers the requests, one at a time.
 class Esp32WebServer {
 public:
-    // The handler and the buffers must outlive the server.
-    Esp32WebServer(WebHandler& handler, const WebBuffers& buffers)
-        : handler_(handler), buffers_(buffers)
+    // The handler, the buffers and the page must outlive the server.
+    Esp32WebServer(WebHandler& handler, const WebBuffers& buffers, const WebPage& page)
+        : handler_(handler), buffers_(buffers), page_(page)
     {
     }
     Esp32WebServer(const Esp32WebServer&) = delete;
@@ -44,6 +44,7 @@ public:
     void pushLive();
 
 private:
+    static esp_err_t onPage(httpd_req_t* request);
     static esp_err_t onRequest(httpd_req_t* request);
     static esp_err_t onLive(httpd_req_t* request);
     static esp_err_t onOpen(httpd_handle_t server, int socket);
@@ -54,11 +55,13 @@ private:
                       int flags);
     static void sendFrame(void* self);
 
+    esp_err_t page(httpd_req_t* request);
     esp_err_t answer(httpd_req_t* request);
     esp_err_t live(httpd_req_t* request);
 
     WebHandler& handler_;
     const WebBuffers buffers_;
+    const WebPage& page_;
     httpd_handle_t server_ = nullptr;
     int liveSocket_ = -1;  // under the lock of the handler
     // The frame on its way: written while sending_ is false, then left to the server.

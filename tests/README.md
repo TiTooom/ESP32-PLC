@@ -12,13 +12,27 @@ with `g++` and are reported as skipped without it. From the repository root:
 python -m unittest discover -s tests/profiles
 ```
 
-## Editor and engine
+## Web page
 
-`cross/engine_runner.cpp` runs a program binary on the engine, scan by scan: inputs
-given, values asked back; it also lists the standard blocks. The tests of
-[the editor](../web-editor/) build it and call it,
-so that both sides of [the program format](../docs/program-format.md) are checked
-together. `pio test` ignores this folder.
+`page/` tests the C++ header that holds the page of the web editor, and when its build is
+refused (Python, standard library only; the compiled check needs `g++`):
+
+```sh
+python -m unittest discover -s tests/page
+```
+
+## Editor and firmware
+
+Programs in `cross/` run parts of the firmware on the PC for the tests of
+[the editor](../web-editor/), which build and call them:
+
+- `engine_runner.cpp` runs a program binary on the engine, scan by scan: inputs given,
+  values asked back; it also lists the standard blocks. Both sides of
+  [the program format](../docs/program-format.md) are thus checked together.
+- `api_runner.cpp` answers requests with the [web API](../docs/api.md), on a station with
+  fake hardware.
+
+`pio test` ignores `page/` and `cross/`.
 
 ## Engine
 

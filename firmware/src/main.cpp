@@ -42,6 +42,7 @@
 #include <plc/web_station.h>
 
 #include <generated_board.h>  // the board profile of the build environment
+#include <web_page.h>         // the page of the web editor, built with the firmware
 
 #ifdef PLC_DEMO_PROGRAM
 #include "demo_program.h"
@@ -326,7 +327,7 @@ void startServer()
         Serial.println("Not enough network connections for the web");
         return;
     }
-    static plc::Esp32WebServer webServer(*web, webBuffers);
+    static plc::Esp32WebServer webServer(*web, webBuffers, plc::generated::kPage);
     if (webServer.start(kWebClients, 0, kServerPriority, kServerStack)) {
         server = &webServer;
     } else {

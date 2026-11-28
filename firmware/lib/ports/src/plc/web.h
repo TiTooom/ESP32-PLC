@@ -32,6 +32,13 @@ struct HttpReply {
     size_t size = 0;      // of the answer written
 };
 
+// The page served at "/": one gzip file, and the content security policy that goes with it.
+struct WebPage {
+    const uint8_t* data;
+    size_t size;
+    const char* policy;
+};
+
 // A lock between tasks.
 class Lock {
 public:
