@@ -12,6 +12,8 @@ void LinkPolicy::configure(const NetworkSettings& settings)
                     (!hardware_.wifi || (settings.configured && settings.ethernet.enabled));
     wifiUsed_ = hardware_.wifi && settings.configured && settings.wifi.enabled;
     configured_ = settings.configured;
+    ethernetConfirmed_ = settings.ethernetConfirmed;
+    wifiConfirmed_ = settings.wifiConfirmed;
     webOnHotspotOnly_ = settings.web == WebAccess::kHotspot;
     fallbackMs_ = settings.fallbackS * 1000u;
     retryMs_ = settings.retryS * 1000u;
@@ -30,7 +32,12 @@ LinkPlan LinkPolicy::update(const LinkInputs& inputs, uint32_t nowMs)
     }
     const bool plantUp = plan.plant != PlantLink::kNone;
 
-    const bool required = !configured_ || webOnHotspotOnly_ || (!ethernetUsed_ && !wifiUsed_);
+    const bool trusted = plan.plant == PlantLink::kEthernet ? ethernetConfirmed_
+                         : plan.plant == PlantLink::kWifi
+                             ? wifiConfirmed_
+                             : ethernetConfirmed_ || wifiConfirmed_;
+    const bool required =
+        !configured_ || !trusted || webOnHotspotOnly_ || (!ethernetUsed_ && !wifiUsed_);
     chooseHotspot(required, plantUp, inputs.hotspotClients, nowMs);
     chooseJoin(plantUp, inputs.hotspotClients, nowMs);
 

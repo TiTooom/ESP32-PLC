@@ -8,7 +8,7 @@
 
 namespace plc {
 
-// Used by one task at a time.
+// Written by one task at a time; LittleFS serialises the reads of another one.
 class Esp32Storage final : public Storage {
 public:
     // Mounts the partition, and formats it if it cannot be mounted: a new board, or lost

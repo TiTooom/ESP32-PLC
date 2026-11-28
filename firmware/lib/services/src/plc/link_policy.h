@@ -57,6 +57,15 @@ public:
     // until the rules close it, and Wi-Fi is tried at once.
     void configure(const NetworkSettings& settings);
 
+    // Somebody has come through this link of the plant network. The access point stays
+    // open while the link in use has not been confirmed, or while none has been. The
+    // caller saves it with the settings.
+    void confirm(PlantLink link)
+    {
+        if (link == PlantLink::kEthernet) ethernetConfirmed_ = true;
+        if (link == PlantLink::kWifi) wifiConfirmed_ = true;
+    }
+
     // To be called regularly, several times per second. nowMs is a free running counter
     // of milliseconds.
     LinkPlan update(const LinkInputs& inputs, uint32_t nowMs);
@@ -69,6 +78,8 @@ private:
     bool ethernetUsed_ = false;
     bool wifiUsed_ = false;
     bool configured_ = false;
+    bool ethernetConfirmed_ = false;
+    bool wifiConfirmed_ = false;
     bool webOnHotspotOnly_ = false;
     uint32_t fallbackMs_ = 0;
     uint32_t retryMs_ = 0;

@@ -12,6 +12,15 @@ enum class ResetCause : uint8_t {
     kWatchdog,
 };
 
+// Lets other tasks run for about a millisecond, for a task that waits.
+class Pause {
+public:
+    virtual void pause() = 0;
+
+protected:
+    virtual ~Pause() = default;
+};
+
 // The loop of the scan task.
 class ScanLoop {
 public:

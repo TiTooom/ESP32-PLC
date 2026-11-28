@@ -1,0 +1,157 @@
+# Web API, version 1
+
+The contract between the web interface and the board. The routes are in
+`firmware/lib/services/` (`plc/api.h`) and are tested on a PC. **No server calls them
+yet**: the chip side is still to be written.
+
+## General rules
+
+- HTTP/1.1 without TLS, for trusted networks only. All paths start with `/api/`.
+- JSON in UTF-8. A request with a JSON body has `Content-Type: application/json` and
+  holds **one flat object**: strings, `true`, `false` and whole numbers from 0 to
+  4294967295. No nested value, no `null`, no repeated or unknown key. 1024 bytes at most.
+- Binary bodies have `Content-Type: application/octet-stream`.
+- After a login, requests carry `Authorization: Bearer <token>`. There is no cookie.
+- `Host` must be an IPv4 address, with an optional port. `Origin`, when present, must be
+  `http://` followed by `Host`. No cross-origin access is granted.
+- The server answers only on the networks the web is served on
+  ([network](network.md)).
+- Without a login, only the three routes marked "no" below can be used.
+
+### Errors
+
+An error has a body `{"error": "<code>"}`.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `bad_request` | body or value that cannot be read |
+| 401 | `not_logged_in` | no session, or it has ended |
+| 401 | `wrong_password` | at login |
+| 403 | `forbidden` | this network, `Host` or `Origin` is refused, or the action is not allowed from here |
+| 403 | `wrong_password` | former password, when changing it |
+| 404 | `not_found` | unknown path, or nothing stored |
+| 405 | `method` | wrong method for this path |
+| 409 | `running` | the program runs, or a fault waits: stop and acknowledge first |
+| 409 | `no_password`, `password_exists`, `damaged` | state of the account |
+| 413 | `too_large` | |
+| 415 | `content_type` | |
+| 422 | `bad_password` | 8 to 64 bytes, no control character |
+| 422 | `refused` | program or settings refused: see the other keys |
+| 429 | `wait` | too many wrong passwords; `waitS` gives the seconds to wait |
+| 500 | `write_failed`, `failed` | |
+| 503 | `busy` | the scan did not answer |
+
+## Routes
+
+| Method and path | Login | Request | Answer |
+|---|---|---|---|
+| `GET /api/session` | no | | `api` (1), `password` (`none`, `set`, `damaged`), `loggedIn` |
+| `POST /api/password` | no | `password` | 201, `token` |
+| `POST /api/login` | no | `password` | `token` |
+| `POST /api/logout` | yes | | `{}` |
+| `PUT /api/password` | yes | `current`, `next` | `{}`; every session ends |
+| `GET /api/status` | yes | | see below |
+| `GET /api/board` | yes | | `id`, `name`, `verified`, `periodMs`, `inputs`, `outputs` (names in the order of `%I`, `%Q`), `ethernet`, `wifi` |
+| `GET /api/catalog` | yes | | `blocks`, `components`: `key`, `version`, `type`, `pins` (`name`, `type`, `direction`); a component also has its `name` |
+| `GET /api/log` | yes | | `uptimeMs`, `events` (`ms`, `event`, `detail`), oldest first, 32 at most |
+| `POST /api/run` | yes | | 202, `{}` |
+| `POST /api/stop` | yes | | 202, `{}` |
+| `POST /api/acknowledge` | yes | | 202, `{}` |
+| `PUT /api/program` | yes | binary program, 32768 bytes at most | `{}` |
+| `GET /api/project` | yes | | binary |
+| `PUT /api/project` | yes | binary, 1 to 32768 bytes | `{}` |
+| `GET /api/network` | yes | | settings, without any password |
+| `PUT /api/network` | yes | settings to change | `{}` |
+
+`POST /api/password` creates the first password. It is accepted only while the board has
+none **and** has never been configured.
+
+`POST /api/run`, `stop` and `acknowledge` only hand the request to the next scan: read
+the status to see the result.
+
+The program is the one of [the program format](program-format.md). A refused one gives
+`reason` (text) and `position`, and changes nothing. When a program cannot be saved
+(`write_failed`), the program in flash is loaded again. On a board that had none, the new
+one stays in memory: it can run, and a restart loses it.
+
+The project is what the editor needs to show and change the program. The board keeps it
+as it is. The source fingerprint in the program header is meant to tell whether both
+match.
+
+Writing a program, the project, the settings or the password needs the program to be
+stopped.
+
+`GET /api/session` and `GET /api/status` do not keep a session alive, so a page that
+refreshes itself still ends it after 30 minutes of inactivity.
+
+### Status
+
+| Key | Content |
+|---|---|
+| `state` | `STARTING`, `STOP`, `RUN`, `FAULT` |
+| `fault`, `lastFault` | `code` (text, `no fault` if none), `instruction` |
+| `faultCount` | |
+| `program` | `present`, `crc` |
+| `scan` | `lastUs`, `minUs`, `maxUs`, `scans`, `overruns`, `maxIntervalUs`, `lateScans` |
+| `io` | `readFailures`, `writeFailures` |
+| `inputs`, `outputs` | a string of `0` and `1`, in the order of the board |
+| `network` | `plant` (`none`, `ethernet`, `wifi`), `hotspot`, `configured`, `confirmed` (the link in use, or any without one), `factoryHotspotPassword` |
+
+The page should warn while `factoryHotspotPassword` is true.
+
+### Network settings
+
+Keys of both `GET` and `PUT`; a `PUT` changes only the keys it holds. The factory values
+and the rules are in [network](network.md).
+
+| Key | Type |
+|---|---|
+| `web` | `plant` or `hotspot` |
+| `fallbackS`, `retryS` | number |
+| `ethernet.enabled`, `ethernet.dhcp` | boolean |
+| `ethernet.address`, `ethernet.mask`, `ethernet.gateway`, `ethernet.dns` | dotted address, empty for none |
+| `wifi.enabled`, `wifi.dhcp` | boolean |
+| `wifi.ssid` | string |
+| `wifi.address`, `wifi.mask`, `wifi.gateway`, `wifi.dns` | dotted address, empty for none |
+| `hotspot.ssid` | string |
+| `wifi.password`, `hotspot.password` | string, `PUT` only |
+
+`GET` also gives `configured`, `ethernet.confirmed`, `wifi.confirmed` and
+`wifi.passwordSet`.
+
+A `PUT` marks the board as configured. A refused one gives `reason` (`ssid`, `password`,
+`address`, `mask`, `gateway`, `dns`, `delay`, `web`) and `part` (`ethernet`, `wifi`,
+`hotspot`, `general`).
+
+A change of the plant network (Ethernet, Wi-Fi or web access), and the first
+configuration, end every session and
+leaves both links **unconfirmed**: the access point stays open until somebody logs in
+through the link in use, 5 s after the change at the earliest
+([network](network.md#confirmation)). Send the answer before the interfaces change.
+
+A catalog larger than an answer (32768 bytes, far more than the standard blocks and the
+published boards need) is answered with 500 `failed`.
+
+## Live values
+
+A channel meant to be a WebSocket at `/api/live`. Its opening follows the `Host` and
+`Origin` rules above. One view at a time: a new one replaces the former.
+
+The page sends a flat JSON message:
+
+| Key | Content |
+|---|---|
+| `token` | of a session |
+| `watch` | addresses separated by spaces, 64 at most: `I0`, `Q3`, `M12`, `IW1`, `QW0`, `D17` |
+
+A refused message leaves a view under way as it is. The board then sends, 10 times a
+second at most:
+
+```json
+{"view": 2, "ms": 12345, "values": [1, 0, 42]}
+```
+
+`values` are in the order of `watch`. Bits are 0 or 1. Words and data cells are signed
+32-bit numbers; a REAL is given by its bits. STRING variables cannot be watched yet.
+`view` changes with each subscription. A frame that cannot be sent at once is skipped:
+the scan never waits. The channel ends with its session.

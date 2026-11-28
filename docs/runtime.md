@@ -37,6 +37,19 @@ and the service tasks (5 s, longer if components may take longer).
 
 On a chip with one core, every task would run on it; only the two-core ESP32-S3 is built.
 
+## Work handed to the scan task
+
+Only the scan task writes to flash. Another task hands it a write, or a new program,
+through a mailbox (`plc/scan_mailbox.h`): one job at a time, done between two cycles.
+
+- During a run, a write and a new program are refused at once.
+- The caller gives up if the scan has not taken the job in time; a job taken is finished.
+- A new program is loaded, then saved. If it cannot be saved, the program in flash is
+  loaded again; without one, the new program stays in memory until a restart.
+- The wait of the caller is 1 s on top of two scan periods.
+
+The logic is tested on a PC; no web task uses it on a board yet.
+
 ## Restarts and faults
 
 | Cause | At the next start |

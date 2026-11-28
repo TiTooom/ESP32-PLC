@@ -62,6 +62,16 @@ public:
     // limits.
     bool add(const char* name, Component& component);
     size_t count() const { return count_; }
+    // A component as a program sees it: written by add, then readable by any task.
+    // nullptr out of range.
+    const char* instanceName(size_t index) const
+    {
+        return index < count_ ? slots_[index].name : nullptr;
+    }
+    const BlockType* instanceType(size_t index) const
+    {
+        return index < count_ ? &slots_[index].type : nullptr;
+    }
 
     const BlockType* find(uint32_t typeKey, const char* name,
                           size_t nameLength) const override;

@@ -43,6 +43,9 @@ public:
     bool add(const BlockType& type);
     bool add(const BlockType&&) = delete;  // a temporary would leave a dangling pointer
     const BlockType* find(uint32_t typeKey) const;
+    // The types added, in order. nullptr out of range.
+    size_t count() const { return count_; }
+    const BlockType* at(size_t index) const { return index < count_ ? types_[index] : nullptr; }
 
 private:
     const BlockType* types_[kMaxBlockTypes] = {};

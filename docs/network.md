@@ -23,7 +23,7 @@ even if Ethernet is disabled in its settings.
 
 | Web access chosen | Access point | Web served on |
 |---|---|---|
-| plant network (factory choice) | opens without the plant network | the plant network; the access point while it is open |
+| plant network (factory choice) | open while the link in use is not confirmed, then opens without the plant network | the plant network; the access point while it is open |
 | access point | always open | the access point only; the plant network serves the other services |
 
 - The plant network comes first. Ethernet comes before Wi-Fi: Wi-Fi is joined only
@@ -41,9 +41,16 @@ even if Ethernet is disabled in its settings.
 - New settings do not close an open access point by themselves, so the result can be
   seen from it.
 
-**Not covered:** a fixed address that is well formed but wrong for the site counts as a
-plant network that is there. The access point then closes, and only the
-[reset by button](access.md#reset-by-button), not wired yet, will bring the board back.
+### Confirmation
+
+New network settings are not trusted until somebody has logged in through the plant
+network: a fixed address that is well formed but wrong for the site would otherwise close
+the access point on a board nobody can reach.
+
+Ethernet and Wi-Fi are confirmed **apart**: a login through one says nothing of the
+other. The access point stays open while the link in use has not been confirmed, or while
+none has been. A board that falls back on a link nobody has tried opens its access point
+at once. The confirmation is saved with the settings, when the program is not running.
 
 ## Connections
 
@@ -79,6 +86,7 @@ what starts. Neither use is written yet.
 |---|---|---|
 | General | configured by the user | no |
 | | web access: plant network or access point | plant network |
+| | Ethernet and Wi-Fi each confirmed by a login | no |
 | | delay before the access point opens | 30 s |
 | | pause between two Wi-Fi tries | 60 s |
 | Ethernet (if the board has it) | enabled | yes |

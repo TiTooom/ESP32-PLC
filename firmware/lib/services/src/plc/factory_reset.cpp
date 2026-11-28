@@ -31,4 +31,18 @@ bool factoryReset(Storage& storage, Account& account)
            account.erase() == AuthResult::kDone;
 }
 
+bool resetFromRun(Controller& controller, Storage& storage, Account& account, Clock& clock,
+                  Pause& pause, uint32_t periodMs)
+{
+    const uint32_t timeoutMs = kResetTimeoutMs + 4 * periodMs;
+    const uint32_t start = clock.nowMs();
+    for (;;) {
+        controller.requestStop();
+        if (factoryReset(storage, account)) return true;
+        if (clock.nowMs() - start >= timeoutMs) return false;
+        const uint32_t failed = clock.nowMs();
+        while (clock.nowMs() - failed < kResetRetryMs) pause.pause();
+    }
+}
+
 }  // namespace plc

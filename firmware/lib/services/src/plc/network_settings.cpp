@@ -27,8 +27,8 @@ constexpr uint8_t kWifiEnabled = 1u << 2;
 constexpr uint8_t kWifiDhcp = 1u << 3;
 constexpr uint8_t kConfigured = 1u << 4;
 constexpr uint8_t kWebOnHotspot = 1u << 5;
-constexpr uint8_t kKnownFlags = kEthernetEnabled | kEthernetDhcp | kWifiEnabled |
-                                kWifiDhcp | kConfigured | kWebOnHotspot;
+constexpr uint8_t kEthernetConfirmed = 1u << 6;
+constexpr uint8_t kWifiConfirmed = 1u << 7;
 
 // Length of a text of at most size - 1 bytes, or size without a terminator.
 size_t lengthOf(const char* text, size_t size)
@@ -138,11 +138,13 @@ bool decode(const uint8_t* file, NetworkSettings& settings)
 {
     const uint8_t flags = file[5];
     if (std::memcmp(file, kMagic, sizeof(kMagic)) != 0 || file[4] != kVersion ||
-        (flags & ~kKnownFlags) != 0 || file[6] != 0 || file[7] != 0 ||
+        file[6] != 0 || file[7] != 0 ||
         readU32(file + kCheckedSize) != crc32(file, kCheckedSize)) {
         return false;
     }
     settings.configured = (flags & kConfigured) != 0;
+    settings.ethernetConfirmed = (flags & kEthernetConfirmed) != 0;
+    settings.wifiConfirmed = (flags & kWifiConfirmed) != 0;
     settings.web = (flags & kWebOnHotspot) != 0 ? WebAccess::kHotspot : WebAccess::kPlant;
     settings.fallbackS = readU16(file + 8);
     settings.retryS = readU16(file + 10);
@@ -223,7 +225,9 @@ SettingsSave saveNetworkSettings(Storage& storage, const NetworkSettings& settin
                                    (settings.wifi.enabled ? kWifiEnabled : 0) |
                                    (settings.wifi.ip.dhcp ? kWifiDhcp : 0) |
                                    (settings.configured ? kConfigured : 0) |
-                                   (settings.web == WebAccess::kHotspot ? kWebOnHotspot : 0));
+                                   (settings.web == WebAccess::kHotspot ? kWebOnHotspot : 0) |
+                                   (settings.ethernetConfirmed ? kEthernetConfirmed : 0) |
+                                   (settings.wifiConfirmed ? kWifiConfirmed : 0));
     writeU16(file + 8, settings.fallbackS);
     writeU16(file + 10, settings.retryS);
     uint8_t* at = file + kHeaderSize;

@@ -36,6 +36,17 @@ bool Auth::check(std::string_view token, uint32_t nowMs)
     return true;
 }
 
+bool Auth::peek(std::string_view token, uint32_t nowMs)
+{
+    expire(nowMs);
+    return find(token) != nullptr;
+}
+
+void Auth::closeAll()
+{
+    for (Session& session : sessions_) session = Session{};
+}
+
 void Auth::logout(std::string_view token)
 {
     Session* session = find(token);

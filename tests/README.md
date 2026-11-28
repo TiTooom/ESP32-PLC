@@ -33,6 +33,10 @@ pio test -e native -f test_program_fuzz -v   # one suite, with its output
 | `test_net_link` | choice of the links: first configuration, plant network, access point, Wi-Fi tries |
 | `test_auth_account` | administrator password, its file, damaged files, reset by a held button |
 | `test_auth_sessions` | login, sessions, limit of wrong passwords, change of password |
+| `test_services_requests` | work handed to the scan task: flash writes, program upload, reset |
+| `test_api_json` | the JSON read and written by the web API, random texts |
+| `test_api_routes` | every route on a whole station: access, bodies, answers, random requests |
+| `test_api_live` | live values: addresses, frames, rate, two threads |
 | `test_controller_platform` | faults reported from outside, status for other tasks, retained values, end of cycle |
 | `test_component_groups` | components shared between tasks, long safe states, command timeouts |
 | `test_services_store` | program slots, power cuts, crash count, stall detector |

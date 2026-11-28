@@ -8,3 +8,4 @@
 - [Components](components.md): how to add a sensor, an actuator or a link.
 - [Network](network.md): connections, links and network settings.
 - [Access](access.md): password, sessions and reset by button.
+- [Web API](api.md): the contract between the web interface and the board.

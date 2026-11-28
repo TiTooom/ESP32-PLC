@@ -181,6 +181,7 @@ void Controller::publishStatus(const OutputImage& written)
     status.lastFault = lastFault_;
     status.faultCount = faultCount_;
     status.hasProgram = hasProgram();
+    status.programCrc = hasProgram() ? programs_[active_].crc() : 0;
     status.stats = stats_;
     status.io = ioStats_;
     std::memcpy(status.inputs, memory_.input.bits, sizeof(status.inputs));

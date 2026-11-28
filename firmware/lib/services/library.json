@@ -1,7 +1,7 @@
 {
   "name": "plc-services",
   "version": "0.1.0",
-  "description": "PLC services: program storage, retained variables, restarts, the station loop, network settings, links and login. Standard C++17 only.",
+  "description": "PLC services: program storage, retained variables, restarts, the station loop, network settings, links, login and web API. Standard C++17 only.",
   "frameworks": "*",
   "platforms": "*"
 }

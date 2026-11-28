@@ -55,6 +55,10 @@ public:
     AuthReply login(std::string_view password, Peer peer, uint32_t nowMs);
     // True for a live session, which this keeps alive.
     bool check(std::string_view token, uint32_t nowMs);
+    // True for a live session, without keeping it alive.
+    bool peek(std::string_view token, uint32_t nowMs);
+    // Ends every session.
+    void closeAll();
     void logout(std::string_view token);
     // Ends every session, the caller's too.
     AuthReply changePassword(std::string_view token, std::string_view current,

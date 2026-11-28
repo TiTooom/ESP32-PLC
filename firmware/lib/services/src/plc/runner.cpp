@@ -71,10 +71,20 @@ bool Runner::cycle()
     if (before == State::kRun && !running) persistDue_ = true;
 
     const uint32_t nowMs = clock_.nowMs();
+    if (observer_ != nullptr) observer_->observe(controller_.memory(), nowMs);
     // Unsigned differences: correct when the counter wraps.
     const bool due = persistDue_ && !running &&
                      (!persistFailed_ || nowMs - failedMs_ >= kPersistRetryMs);
-    const bool held = due && persist(nowMs);
+    bool held = due && persist(nowMs);
+    if (mailbox_ != nullptr && mailbox_->pending()) {
+        writing_.store(true, std::memory_order_release);
+        if (mailbox_->serve(controller_.state() == State::kRun)) {
+            held = true;
+            // As after a write of the retained values.
+            beats_.fetch_add(1, std::memory_order_release);
+        }
+        writing_.store(false, std::memory_order_release);
+    }
     if (!stable_ && nowMs - startedMs_ >= kStableMs) {
         guard_.stable();
         stable_ = true;

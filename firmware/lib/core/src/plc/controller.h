@@ -73,6 +73,7 @@ struct ControllerStatus {
     Fault lastFault;
     uint32_t faultCount;
     bool hasProgram;
+    uint32_t programCrc;  // of the current program, 0 without one
     ScanStats stats;
     IoStats io;
     uint8_t inputs[kMaxBits];   // as read

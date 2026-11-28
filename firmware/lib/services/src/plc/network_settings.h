@@ -60,6 +60,10 @@ enum class WebAccess : uint8_t {
 // A new object holds the factory values.
 struct NetworkSettings {
     bool configured = false;  // by the user, from the web
+    // Somebody has since come through that link: its settings lead to the board. To be
+    // false in new settings.
+    bool ethernetConfirmed = false;
+    bool wifiConfirmed = false;
     WebAccess web = WebAccess::kPlant;
     uint16_t fallbackS = 30;  // without the plant network before the access point opens
     uint16_t retryS = 60;     // between two tries to join Wi-Fi, access point open

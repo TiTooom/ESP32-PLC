@@ -7,10 +7,12 @@
 
 #include <plc/controller.h>
 #include <plc/crash_guard.h>
+#include <plc/live_values.h>
 #include <plc/port_interfaces.h>
 #include <plc/program.h>
 #include <plc/program_store.h>
 #include <plc/retain_keeper.h>
+#include <plc/scan_mailbox.h>
 #include <plc/system.h>
 
 namespace plc {
@@ -33,10 +35,18 @@ struct StartReport {
 class Runner final : public ScanLoop {
 public:
     // Everything must outlive the runner. The controller must use the keeper as its
-    // retain link.
+    // retain link. Without a mailbox, no other task can hand work to the cycle; the
+    // observer sees the memory after each scan.
     Runner(Controller& controller, ProgramStore& store, RetainKeeper& retain,
-           CrashGuard& guard, Clock& clock)
-        : controller_(controller), store_(store), retain_(retain), guard_(guard), clock_(clock)
+           CrashGuard& guard, Clock& clock, ScanMailbox* mailbox = nullptr,
+           ScanObserver* observer = nullptr)
+        : controller_(controller),
+          store_(store),
+          retain_(retain),
+          guard_(guard),
+          clock_(clock),
+          mailbox_(mailbox),
+          observer_(observer)
     {
     }
 
@@ -47,8 +57,9 @@ public:
     // retained values that a restart kept to flash.
     StartReport start(ResetCause cause, const uint8_t* builtIn = nullptr, size_t size = 0);
 
-    // One scan. When a run has ended, writes the retained values to flash, which holds
-    // the cycle up: returns true then.
+    // One scan. Then, between two cycles: when a run has ended, writes the retained
+    // values to flash, and does the job another task handed over. True if that held the
+    // cycle up.
     bool cycle() override;
     uint32_t beats() const override { return beats_.load(std::memory_order_acquire); }
     bool writingFlash() const override { return writing_.load(std::memory_order_acquire); }
@@ -67,6 +78,8 @@ private:
     RetainKeeper& retain_;
     CrashGuard& guard_;
     Clock& clock_;
+    ScanMailbox* const mailbox_;
+    ScanObserver* const observer_;
 
     std::atomic<uint32_t> beats_{0};
     uint32_t startedMs_ = 0;

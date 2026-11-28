@@ -14,6 +14,7 @@ enum class StorageFile : uint8_t {
     kRetained,
     kNetwork,
     kAccount,
+    kProject,
 };
 
 class Storage {

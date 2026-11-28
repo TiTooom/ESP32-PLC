@@ -5,7 +5,7 @@ PLC engine and drivers (PlatformIO project).
 ## Status
 
 - `lib/core/`: engine core, no Arduino code. Tested on a PC only:
-  `pio test -e native` passes (1128 tests with the drivers, services and components). It contains:
+  `pio test -e native` passes (1209 tests with the drivers, services and components). It contains:
   - types, CRC-32, block registry, program validation against
     [docs/program-format.md](../docs/program-format.md), memory image, virtual machine;
   - the nine standard blocks (TON, TOF, TP, CTU, CTD, R_TRIG, F_TRIG, SR, RS);
@@ -24,8 +24,9 @@ PLC engine and drivers (PlatformIO project).
   inputs, outputs on pins and TCA9554 expanders. Tested on a PC.
 - `lib/services/`: [runtime](../docs/runtime.md) logic, no Arduino code: program slots,
   retained variables, crash count, the loop of the station, the
-  [network settings](../docs/network.md), the choice of the links and the
-  [login](../docs/access.md). Tested on a PC.
+  [network settings](../docs/network.md), the choice of the links, the
+  [login](../docs/access.md) and the routes of the [web API](../docs/api.md). Tested on
+  a PC.
 - `lib/esp32/`: pins, I2C bus, clock, flash storage, watchdog, tasks, component
   resources and cryptography of an ESP32. Compiled only.
 - `components/`: [components](../docs/components.md), one folder each: the template and

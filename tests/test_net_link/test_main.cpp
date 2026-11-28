@@ -30,6 +30,8 @@ static NetworkSettings configured()
 {
     NetworkSettings settings;
     settings.configured = true;
+    settings.ethernetConfirmed = true;
+    settings.wifiConfirmed = true;
     settings.wifi.enabled = true;
     std::snprintf(settings.wifi.ssid, sizeof(settings.wifi.ssid), "plant");
     return settings;
@@ -436,6 +438,103 @@ static void test_back_to_factory_opens_the_hotspot()
     TEST_ASSERT_FALSE(station.plan.webOnPlant);
 }
 
+// A new setting may be wrong: the access point stays until the plant network has proved
+// that it leads to the board.
+static void test_unconfirmed_settings_keep_the_hotspot()
+{
+    NetworkSettings settings = configured();
+    settings.ethernetConfirmed = false;
+    settings.wifiConfirmed = false;
+    Station station(kBoth, settings);
+    TEST_ASSERT_TRUE(station.plan.hotspot);
+    station.inputs.ethernetUp = true;
+    station.wait(3600000);
+    TEST_ASSERT_TRUE(station.plan.hotspot);
+    TEST_ASSERT_TRUE(station.plan.webOnPlant);
+    station.policy.confirm(PlantLink::kEthernet);  // somebody came through it
+    station.wait(100);
+    station.wait(plc::kPlantStableMs - 1);
+    TEST_ASSERT_TRUE(station.plan.hotspot);
+    station.wait(1);
+    TEST_ASSERT_FALSE(station.plan.hotspot);
+    TEST_ASSERT_TRUE(station.plan.webOnPlant);
+}
+
+static void test_a_change_opens_the_hotspot_again()
+{
+    Station station(kBoth, configured());
+    station.inputs.ethernetUp = true;
+    station.wait(60000);
+    TEST_ASSERT_FALSE(station.plan.hotspot);
+    NetworkSettings changed = configured();
+    changed.ethernetConfirmed = false;
+    changed.wifiConfirmed = false;
+    station.policy.configure(changed);
+    station.wait(100);
+    TEST_ASSERT_TRUE(station.plan.hotspot);
+}
+
+static void test_confirmation_changes_nothing_for_a_new_board()
+{
+    Station station(kBoth, NetworkSettings{});
+    station.policy.confirm(PlantLink::kEthernet);
+    station.wait(60000);
+    TEST_ASSERT_TRUE(station.plan.hotspot);
+    TEST_ASSERT_FALSE(station.plan.webOnPlant);
+}
+
+// A login through one link says nothing of the other one.
+static void test_each_link_is_confirmed_apart()
+{
+    NetworkSettings settings = configured();
+    settings.ethernetConfirmed = false;
+    settings.wifiConfirmed = false;
+    Station station(kBoth, settings);
+    station.inputs.wifiUp = true;
+    station.wait(100);
+    station.policy.confirm(PlantLink::kWifi);
+    station.wait(plc::kPlantStableMs + 200);
+    TEST_ASSERT_FALSE(station.plan.hotspot);
+    station.inputs.ethernetUp = true;  // a cable, with an address nobody has tried
+    station.wait(100);
+    TEST_ASSERT_TRUE(station.plan.hotspot);
+    station.wait(3600000);
+    TEST_ASSERT_TRUE(station.plan.hotspot);
+    station.inputs.ethernetUp = false;  // back on the link that works
+    station.wait(plc::kPlantStableMs + 200);
+    TEST_ASSERT_FALSE(station.plan.hotspot);
+    station.inputs.ethernetUp = true;
+    station.wait(100);
+    station.policy.confirm(PlantLink::kEthernet);
+    station.wait(plc::kPlantStableMs + 200);
+    TEST_ASSERT_FALSE(station.plan.hotspot);
+}
+
+static void test_a_confirmed_link_lost_waits_for_the_delay()
+{
+    NetworkSettings settings = configured();
+    settings.wifiConfirmed = false;
+    Station station(kBoth, settings);
+    station.inputs.ethernetUp = true;
+    station.wait(60000);
+    station.inputs.ethernetUp = false;
+    station.wait(29000);
+    TEST_ASSERT_FALSE(station.plan.hotspot);
+    station.wait(1100);
+    TEST_ASSERT_TRUE(station.plan.hotspot);
+}
+
+static void test_confirming_no_link_changes_nothing()
+{
+    NetworkSettings settings = configured();
+    settings.ethernetConfirmed = false;
+    settings.wifiConfirmed = false;
+    Station station(kBoth, settings);
+    station.policy.confirm(PlantLink::kNone);
+    station.wait(60000);
+    TEST_ASSERT_TRUE(station.plan.hotspot);
+}
+
 // Opening, Wi-Fi tries and closing, each across the wrap of the counter.
 static void test_the_clock_may_wrap()
 {
@@ -471,6 +570,8 @@ static void test_random_histories_keep_the_rules()
         const NetworkHardware hardware = {rng.below(4) != 0, rng.below(4) != 0};
         NetworkSettings settings = configured();
         settings.configured = rng.below(4) != 0;
+        settings.ethernetConfirmed = rng.below(4) != 0;
+        settings.wifiConfirmed = rng.below(4) != 0;
         settings.ethernet.enabled = rng.below(3) != 0;
         settings.wifi.enabled = rng.below(3) != 0;
         settings.web = rng.below(3) == 0 ? WebAccess::kHotspot : WebAccess::kPlant;
@@ -512,8 +613,13 @@ static void test_random_histories_keep_the_rules()
                 plant != PlantLink::kNone &&
                 (!hardware.wifi || (settings.configured && settings.web == WebAccess::kPlant));
             TEST_ASSERT_EQUAL_MESSAGE(webOnPlant, plan.webOnPlant, message);
-            if (hardware.wifi && (!settings.configured || settings.web == WebAccess::kHotspot ||
-                                  (!wired && !radio))) {
+            const bool trusted =
+                plant == PlantLink::kEthernet ? settings.ethernetConfirmed
+                : plant == PlantLink::kWifi
+                    ? settings.wifiConfirmed
+                    : settings.ethernetConfirmed || settings.wifiConfirmed;
+            if (hardware.wifi && (!settings.configured || !trusted ||
+                                  settings.web == WebAccess::kHotspot || (!wired && !radio))) {
                 TEST_ASSERT_TRUE_MESSAGE(plan.hotspot, message);
             }
             // Never out of reach for long, even with a network that comes and goes.
@@ -562,6 +668,12 @@ int main()
     RUN_TEST(test_first_configuration_keeps_the_hotspot_until_the_plant_answers);
     RUN_TEST(test_new_settings_try_wifi_at_once);
     RUN_TEST(test_back_to_factory_opens_the_hotspot);
+    RUN_TEST(test_unconfirmed_settings_keep_the_hotspot);
+    RUN_TEST(test_a_change_opens_the_hotspot_again);
+    RUN_TEST(test_confirmation_changes_nothing_for_a_new_board);
+    RUN_TEST(test_each_link_is_confirmed_apart);
+    RUN_TEST(test_a_confirmed_link_lost_waits_for_the_delay);
+    RUN_TEST(test_confirming_no_link_changes_nothing);
     RUN_TEST(test_the_clock_may_wrap);
     RUN_TEST(test_random_histories_keep_the_rules);
     return UNITY_END();

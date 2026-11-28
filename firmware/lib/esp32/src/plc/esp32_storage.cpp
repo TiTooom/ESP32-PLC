@@ -18,6 +18,7 @@ const char* pathOf(StorageFile file)
         case StorageFile::kRetained: return "/retained.bin";
         case StorageFile::kNetwork: return "/network.cfg";
         case StorageFile::kAccount: return "/account.bin";
+        case StorageFile::kProject: return "/project.dat";
     }
     return nullptr;
 }
@@ -32,6 +33,7 @@ const char* newPathOf(StorageFile file)
         case StorageFile::kRetained: return "/retained.new";
         case StorageFile::kNetwork: return "/network.new";
         case StorageFile::kAccount: return "/account.new";
+        case StorageFile::kProject: return "/project.new";
     }
     return nullptr;
 }

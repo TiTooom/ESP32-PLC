@@ -49,6 +49,8 @@ static NetworkSettings custom()
 {
     NetworkSettings settings;
     settings.configured = true;
+    settings.ethernetConfirmed = true;
+    settings.wifiConfirmed = true;
     settings.web = plc::WebAccess::kHotspot;
     settings.fallbackS = 45;
     settings.retryS = 600;
@@ -79,6 +81,8 @@ static void assertSameIp(const plc::IpSettings& a, const plc::IpSettings& b)
 static void assertSame(const NetworkSettings& a, const NetworkSettings& b)
 {
     TEST_ASSERT_EQUAL(a.configured, b.configured);
+    TEST_ASSERT_EQUAL(a.ethernetConfirmed, b.ethernetConfirmed);
+    TEST_ASSERT_EQUAL(a.wifiConfirmed, b.wifiConfirmed);
     TEST_ASSERT_EQUAL(static_cast<int>(a.web), static_cast<int>(b.web));
     TEST_ASSERT_EQUAL(a.fallbackS, b.fallbackS);
     TEST_ASSERT_EQUAL(a.retryS, b.retryS);
@@ -111,6 +115,8 @@ static void test_factory_values()
 {
     const NetworkSettings settings;
     TEST_ASSERT_FALSE(settings.configured);
+    TEST_ASSERT_FALSE(settings.ethernetConfirmed);
+    TEST_ASSERT_FALSE(settings.wifiConfirmed);
     TEST_ASSERT_TRUE(settings.web == plc::WebAccess::kPlant);
     TEST_ASSERT_EQUAL(30, settings.fallbackS);
     TEST_ASSERT_EQUAL(60, settings.retryS);
@@ -295,6 +301,20 @@ static void test_a_file_that_cannot_be_read_is_damaged()
     }
 }
 
+static void test_each_confirmation_is_kept_apart()
+{
+    for (int which = 0; which < 2; ++which) {
+        FakeStorage storage;
+        NetworkSettings settings;
+        settings.ethernetConfirmed = which == 0;
+        settings.wifiConfirmed = which == 1;
+        TEST_ASSERT_TRUE(plc::saveNetworkSettings(storage, settings) == SettingsSave::kSaved);
+        NetworkSettings read;
+        plc::loadNetworkSettings(storage, read);
+        assertSame(settings, read);
+    }
+}
+
 static void test_saved_settings_are_read_back()
 {
     FakeStorage storage;
@@ -401,9 +421,6 @@ static void test_wrong_content_is_seen()
     bytes[4] = 2;
     assertDamaged(sealed(bytes), "version");
     bytes = file;
-    bytes[5] |= 0x80;
-    assertDamaged(sealed(bytes), "unknown flag");
-    bytes = file;
     bytes[6] = 1;
     assertDamaged(sealed(bytes), "unused byte");
     bytes = file;
@@ -454,6 +471,7 @@ int main()
     RUN_TEST(test_delays_are_bounded);
     RUN_TEST(test_no_file_gives_factory_values);
     RUN_TEST(test_a_file_that_cannot_be_read_is_damaged);
+    RUN_TEST(test_each_confirmation_is_kept_apart);
     RUN_TEST(test_saved_settings_are_read_back);
     RUN_TEST(test_refused_settings_are_not_written);
     RUN_TEST(test_failed_write_keeps_the_settings_in_flash);

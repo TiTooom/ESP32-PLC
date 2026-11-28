@@ -22,7 +22,7 @@ duration on a chip has not been measured.
 
 | Account file | State | Effect |
 |---|---|---|
-| absent, or erased | no password | one may be created |
+| absent, or erased | no password | one may be created, if the board was never configured |
 | valid | password set | login needed |
 | unreadable, damaged, or storage unavailable | damaged | nobody can log in or create a password; only the reset by button clears it |
 
@@ -37,6 +37,8 @@ Creating, changing and erasing the password write to flash: never during a run.
 A login opens a session, named by a random token of 32 hexadecimal characters.
 
 - 4 sessions at most. A fifth login ends the one left unused the longest.
+- A page that only refreshes the status does not keep its session alive.
+- A change of the plant network ends every session ([API](api.md#network-settings)).
 - A session ends after 30 minutes without a request, and 12 hours after its login.
 - Changing or erasing the password ends every session, the caller's too.
 - Sessions are kept in memory: a restart ends them all.
@@ -62,8 +64,9 @@ on. Guessing from one network never locks the other out.
 ## Reset by button
 
 For a forgotten password or an unusable network setting. Holding the button for 10 s
-puts the network settings back to factory values and erases the password. The program is
-kept.
+stops the program, puts the network settings back to factory values and erases the
+password. The program is kept, and does not start by itself while there is no password
+(a rule the start-up code has still to apply).
 
 - The button must first be seen released: one that is stuck, or held at start-up, does
   nothing.
