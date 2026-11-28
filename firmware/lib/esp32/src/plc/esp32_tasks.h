@@ -27,6 +27,14 @@ bool startServiceTask(ComponentHost& host, size_t group, Esp32Watchdog& watchdog
 // the board: they keep what they drive until it is changed.
 bool startSupervisor(ScanLoop& loop, uint32_t limitMs, void (*beforeRestart)());
 
+// Calls turn at each period, in a task of its own below the component services, on the
+// core of the network: for the web.
+bool startWebTask(void (*turn)(), uint32_t periodMs, uint32_t stack);
+
+// Calls work once, on the core of the network, and waits for its end. False if it could
+// not be called or did not end within waitMs.
+bool runOnNetworkCore(void (*work)(), uint32_t stack, uint32_t waitMs);
+
 // Bytes of stack that the scan task has never used; 0 before it is started.
 uint32_t scanStackFree();
 

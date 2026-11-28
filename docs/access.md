@@ -1,9 +1,8 @@
 # Access: password, sessions and reset
 
 Who may use the web interface. The logic is in `firmware/lib/services/` and is tested on
-a PC with a stand-in for the hashing. The chip code (`firmware/lib/esp32/`, mbedTLS and
-the hardware random generator) compiles and links. **Nothing uses it yet**: there is no
-web interface, and the button is not read.
+a PC with a stand-in for the hashing. The chip code (`firmware/lib/esp32/`: mbedTLS and
+the random generator) compiles. **Nothing here has been run on a board.**
 
 The choices behind are in [ADR-0006](adr/0006-login.md).
 
@@ -65,9 +64,11 @@ on. Guessing from one network never locks the other out.
 
 For a forgotten password or an unusable network setting. Holding the button for 10 s
 stops the program, puts the network settings back to factory values and erases the
-password. The program is kept, and does not start by itself while there is no password
-(a rule the start-up code has still to apply).
+password. The program is kept, and does not start by itself while there is no password.
 
+- The button is the one named `BOOT` in the board profile. Hold it once the board has
+  started, not while it powers up. On some development boards a serial monitor may hold
+  the same pin low: this has not been checked.
 - The button must first be seen released: one that is stuck, or held at start-up, does
   nothing.
 - The network settings are reset first. If that fails, the password stays.
@@ -82,7 +83,7 @@ password. The program is kept, and does not start by itself while there is no pa
 - The hashing is far weaker than what a PC or a server would use, to stay usable on a
   microcontroller. Whoever reads the flash can try passwords much faster than the board:
   choose a long one.
-- **To be solved before the web is served:** the random generator of the ESP32 gives true
-  random numbers only while the radio is on, and a board on Ethernet has it off. Salts and
-  tokens would then be drawn from a source not to be relied on.
+- The hardware generator of the ESP32 gives true random numbers only while the radio is
+  on. Salts and tokens come from a generator (CTR_DRBG) seeded at start-up from the
+  entropy source of the boot loader. Its quality has not been measured.
 - A crash may write the memory of the tasks to flash (core dump), secrets included.

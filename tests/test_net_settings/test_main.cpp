@@ -223,6 +223,11 @@ static void test_fixed_address()
         {a, m, ipv4(192, 168, 1, 255), 0, NetworkError::kGateway},
         {a, m, g, ipv4(224, 0, 0, 1), NetworkError::kDns},
         {a, m, g, ipv4(127, 0, 0, 1), NetworkError::kDns},
+        // The subnet of the access point, and its neighbours.
+        {ipv4(192, 168, 4, 1), m, 0, 0, NetworkError::kAddress},
+        {ipv4(192, 168, 4, 200), ipv4(255, 255, 0, 0), 0, 0, NetworkError::kAddress},
+        {ipv4(192, 168, 3, 1), m, 0, 0, NetworkError::kNone},
+        {ipv4(192, 168, 5, 1), m, 0, 0, NetworkError::kNone},
     };
     for (const Case& test : cases) {
         NetworkSettings settings;

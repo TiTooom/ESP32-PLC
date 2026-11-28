@@ -30,6 +30,8 @@ pio test -e native -f test_program_fuzz -v   # one suite, with its output
 | `test_driver_board_io` | a whole board: rest at start, mapping of outputs, failures, with the controller |
 | `test_net_connections` | share of the network connections between the web and the services |
 | `test_net_settings` | network settings: factory values, check, file, damaged files |
+| `test_net_driver` | interfaces following the plan and the settings, network of a connection |
+| `test_web_station` | the web task: button, requests told apart by address, live values |
 | `test_net_link` | choice of the links: first configuration, plant network, access point, Wi-Fi tries |
 | `test_auth_account` | administrator password, its file, damaged files, reset by a held button |
 | `test_auth_sessions` | login, sessions, limit of wrong passwords, change of password |

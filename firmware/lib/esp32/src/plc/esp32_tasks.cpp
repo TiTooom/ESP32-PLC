@@ -17,6 +17,7 @@ constexpr BaseType_t kServiceCore = 0;
 constexpr UBaseType_t kScanPriority = configMAX_PRIORITIES - 2;
 constexpr UBaseType_t kSupervisorPriority = configMAX_PRIORITIES - 3;
 constexpr UBaseType_t kServicePriority = 2;  // above loop(), below the system tasks
+constexpr UBaseType_t kWebPriority = 1;
 
 // In bytes. The scan task also writes the retained values to flash.
 constexpr uint32_t kScanStack = 8192;
@@ -47,6 +48,22 @@ ScanArguments scanArguments;
 ServiceArguments serviceArguments[kMaxComponents];
 SupervisorArguments supervisorArguments;
 TaskHandle_t scanTask = nullptr;
+
+struct WebArguments {
+    void (*turn)();
+    TickType_t period;
+};
+
+WebArguments webArguments;
+
+void runWeb(void* given)
+{
+    const WebArguments& arguments = *static_cast<const WebArguments*>(given);
+    for (;;) {
+        arguments.turn();
+        vTaskDelay(arguments.period);
+    }
+}
 
 void runScan(void* given)
 {
@@ -91,7 +108,32 @@ void runSupervisor(void* given)
     }
 }
 
+struct Errand {
+    void (*work)();
+    SemaphoreHandle_t ended;
+};
+
+// Kept for ever: the work may end after its caller gave up.
+Errand errand;
+StaticSemaphore_t errandMemory;
+
+void runErrand(void*)
+{
+    errand.work();
+    xSemaphoreGive(errand.ended);
+    vTaskDelete(nullptr);
+}
+
 }  // namespace
+
+bool runOnNetworkCore(void (*work)(), uint32_t stack, uint32_t waitMs)
+{
+    if (work == nullptr || errand.work != nullptr) return false;
+    errand = {work, xSemaphoreCreateBinaryStatic(&errandMemory)};
+    return xTaskCreatePinnedToCore(runErrand, "plc_boot", stack, nullptr, kServicePriority,
+                                   nullptr, kServiceCore) == pdPASS &&
+           xSemaphoreTake(errand.ended, pdMS_TO_TICKS(waitMs)) == pdTRUE;
+}
 
 bool startScanTask(ScanLoop& loop, Esp32Watchdog& watchdog, uint32_t periodMs)
 {
@@ -117,6 +159,15 @@ bool startSupervisor(ScanLoop& loop, uint32_t limitMs, void (*beforeRestart)())
     return xTaskCreatePinnedToCore(runSupervisor, "plc_supervisor", kSupervisorStack,
                                    &supervisorArguments, kSupervisorPriority, nullptr,
                                    kServiceCore) == pdPASS;
+}
+
+bool startWebTask(void (*turn)(), uint32_t periodMs, uint32_t stack)
+{
+    if (turn == nullptr || webArguments.turn != nullptr) return false;
+    const TickType_t period = pdMS_TO_TICKS(periodMs);
+    webArguments = {turn, period != 0 ? period : 1};
+    return xTaskCreatePinnedToCore(runWeb, "plc_web", stack, &webArguments, kWebPriority,
+                                   nullptr, kServiceCore) == pdPASS;
 }
 
 uint32_t scanStackFree()

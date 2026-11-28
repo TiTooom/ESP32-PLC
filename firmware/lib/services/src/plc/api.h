@@ -21,6 +21,7 @@
 #include <plc/relay_storage.h>
 #include <plc/scan_mailbox.h>
 #include <plc/system.h>
+#include <plc/web.h>
 
 namespace plc {
 
@@ -33,8 +34,6 @@ inline constexpr size_t kReplyCapacity = 32768;
 inline constexpr uint32_t kConfirmDelayMs = 5000;  // before a login confirms new settings
 inline constexpr uint32_t kConfirmRetryMs = 5000;  // between two writes of a confirmation
 inline constexpr uint32_t kRefusedLogMs = 60000;   // between two refused logins noted
-
-enum class Method : uint8_t { kGet, kPost, kPut, kOther };
 
 // A request as the server received it. An absent header is an empty text. The peer comes
 // from the connection, never from the request.
@@ -50,13 +49,7 @@ struct Request {
     Peer peer = {Origin::kPlant, 0};
 };
 
-struct Response {
-    uint16_t status = 500;
-    bool binary = false;  // else JSON
-    size_t size = 0;      // of the answer written
-};
-
-enum class LiveState : uint8_t { kClosed, kNothing, kFrame };
+using Response = HttpReply;
 
 // What the routes work on. Everything must outlive the API.
 struct ApiParts {
@@ -93,6 +86,11 @@ public:
     // The answer is written into reply, of kReplyCapacity bytes.
     Response handle(const Request& request, char* reply, size_t capacity);
 
+    // True if the web is served on this network, as of the latest update.
+    bool serves(Origin from) const
+    {
+        return from == Origin::kHotspot ? plan_.webOnHotspot : plan_.webOnPlant;
+    }
     // True if the web answers this network and these headers: to be asked before a live
     // channel is opened.
     bool admits(std::string_view host, std::string_view origin, Origin from) const;

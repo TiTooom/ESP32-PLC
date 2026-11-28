@@ -1,8 +1,9 @@
 # Web API, version 1
 
 The contract between the web interface and the board. The routes are in
-`firmware/lib/services/` (`plc/api.h`) and are tested on a PC. **No server calls them
-yet**: the chip side is still to be written.
+`firmware/lib/services/` (`plc/api.h`) and are tested on a PC. The server of the chip
+(`plc/esp32_web_server.h`) compiles; **it has not been run on a board.** There is no web
+page yet: the API is used by hand or by a script.
 
 ## General rules
 
@@ -15,7 +16,12 @@ yet**: the chip side is still to be written.
 - `Host` must be an IPv4 address, with an optional port. `Origin`, when present, must be
   `http://` followed by `Host`. No cross-origin access is granted.
 - The server answers only on the networks the web is served on
-  ([network](network.md)).
+  ([network](network.md)): others are closed as soon as they connect. It keeps 4
+  connections, 3 at most for one machine; a new one takes the place of the oldest, even
+  if it is then refused. Whoever opens connections again and again can thus disturb the
+  others, and slow ones delay them: the server answers one request at a time.
+- A request must arrive, and its answer leave, within 10 s each.
+- Answers are never cached (`Cache-Control: no-store`) nor framed by another page.
 - Without a login, only the three routes marked "no" below can be used.
 
 ### Errors
@@ -40,6 +46,22 @@ An error has a body `{"error": "<code>"}`.
 | 429 | `wait` | too many wrong passwords; `waitS` gives the seconds to wait |
 | 500 | `write_failed`, `failed` | |
 | 503 | `busy` | the scan did not answer |
+
+## Trying it
+
+From a computer joined to the access point of a new board (not tried yet):
+
+```sh
+B=http://192.168.4.1
+curl $B/api/session
+curl -H "Content-Type: application/json" -d '{"password":"choose-one-now"}' $B/api/password
+T=token-of-the-answer
+curl -H "Authorization: Bearer $T" $B/api/status
+curl -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/octet-stream" \
+     --data-binary @program.bin $B/api/program
+curl -X POST -H "Authorization: Bearer $T" $B/api/run
+curl -X POST -H "Authorization: Bearer $T" $B/api/stop
+```
 
 ## Routes
 
@@ -134,8 +156,9 @@ published boards need) is answered with 500 `failed`.
 
 ## Live values
 
-A channel meant to be a WebSocket at `/api/live`. Its opening follows the `Host` and
-`Origin` rules above. One view at a time: a new one replaces the former.
+A WebSocket at `/api/live`. **`Host` and `Origin` are not checked on it**: the server of
+the chip does not show them. The network it comes by and the token of its message are what
+admit. One view at a time: a new one replaces the former.
 
 The page sends a flat JSON message:
 
@@ -144,7 +167,8 @@ The page sends a flat JSON message:
 | `token` | of a session |
 | `watch` | addresses separated by spaces, 64 at most: `I0`, `Q3`, `M12`, `IW1`, `QW0`, `D17` |
 
-A refused message leaves a view under way as it is. The board then sends, 10 times a
+A refused message closes the connection it came on; a view under way on another one goes
+on. The board then sends, 10 times a
 second at most:
 
 ```json

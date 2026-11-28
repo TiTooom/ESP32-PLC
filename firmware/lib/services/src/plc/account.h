@@ -14,7 +14,7 @@ inline constexpr size_t kMinAdminPassword = 8;  // bytes
 inline constexpr size_t kMaxAdminPassword = 64;
 // Cost of one hash for a new password. Not measured on a chip.
 inline constexpr uint32_t kHashIterations = 10000;
-inline constexpr uint32_t kMaxHashIterations = 100000;  // a stored cost above is refused
+inline constexpr uint32_t kMaxHashIterations = 50000;  // a stored cost above is refused
 inline constexpr size_t kSaltSize = 16;
 inline constexpr size_t kHashSize = 32;
 

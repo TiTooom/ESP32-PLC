@@ -4,10 +4,10 @@ Turn an ESP32 into a **programmable logic controller**, programmed directly from
 browser.
 
 > Status: not usable yet. The engine, the board drivers, the runtime and the component
-> system are written and tested on a PC only (`pio test -e native`, 1209 tests
+> system are written and tested on a PC only (`pio test -e native`, 1232 tests
 > passing). The firmware builds for two ESP32-S3 boards and runs the scan cycle with a
-> stored program, but nothing can send a program to it yet, there is no network or web
-> editor, and **nothing has been run on a board**. See
+> stored program, and contains Wi-Fi, Ethernet and a web API to send it a program. There
+> is no web page or editor yet, and **nothing has been run on a board**. See
 > [the program format](docs/program-format.md),
 > [the board profiles](docs/board-profile.md),
 > [the board drivers](docs/board-drivers.md), [the runtime](docs/runtime.md),
@@ -90,7 +90,7 @@ In `firmware/lib/core/`, tested on a PC only:
   `update` and `safeState`, safe state after a failure, text pins, and the values the
   scan cycle sees.
 - Share of the network connections between the web and the other services (see
-  [the network](docs/network.md)). Nothing opens a connection yet.
+  [the network](docs/network.md)).
 
 In `firmware/lib/drivers/`, tested on a PC with simulated hardware: digital inputs with
 inversion and filter, outputs on chip pins and on TCA9554 expanders, rest values at
@@ -103,21 +103,24 @@ two program slots in flash, retained variables and the fall back after repeated 
 
 Network settings (factory values, check, file in flash) and choice of the links: plant
 network first, else the access point of the board (see
-[the network](docs/network.md)). Not used yet.
+[the network](docs/network.md)).
 
 Login logic: administrator password kept as a salted hash, sessions, limit of wrong
-passwords and reset by a held button (see [the access](docs/access.md)). Not used yet.
+passwords and reset by a held button (see [the access](docs/access.md)).
 
 Web API logic: routes for status, program upload, run and stop, project, network
 settings and live values, with flash writes handed to the scan task (see
-[the web API](docs/api.md)). No server calls it yet.
+[the web API](docs/api.md)).
+
+On the chip (compiled, not run): Wi-Fi station and access point, W5500 Ethernet, the web
+server with its WebSocket, and random numbers.
 
 Components: hardware given by the board (I2C, SPI, UART, pins, PWM, LED pulses, analog,
 counters, interrupts), declared in the board profile, one real example (SHT3x
 temperature and humidity sensor) and a template (see [components](docs/components.md)).
 
-Not implemented yet: forcing, network values, the web server, so sending a program to a
-board, and the editor.
+Not implemented yet: forcing, network values, OPC UA, Modbus, the web page and the
+editor.
 
 ### Scan cycle
 
@@ -241,7 +244,8 @@ pio run -e waveshare_esp32_s3_poe_eth_8di_8ro  # Waveshare board
 pio test -e native                             # engine and driver tests on the PC
 ```
 
-The firmware runs the program stored on the board, if any. Nothing can store one yet:
+The firmware runs the program stored on the board, sent through
+[the web API](docs/api.md#trying-it) (not tried yet). It never starts by itself:
 `-DPLC_DEMO_PROGRAM` builds in a demonstration (see [the runtime](docs/runtime.md)).
 
 Details in [firmware/](firmware/). Board profiles are checked with Python, from the
@@ -264,7 +268,7 @@ python firmware/scripts/board_profile.py
 1. Engine core: program check, virtual machine, standard blocks, scan controller,
    component host. Done and tested on host.
 2. Board connection: scan task, board profiles, drivers and a first real component.
-3. Network, web API and connection allocation. In progress.
+3. Network, web API and connection allocation. Written, to be tried on a board.
 4. Web ladder editor and live view.
 5. GRAFCET editor.
 6. Code blocks.

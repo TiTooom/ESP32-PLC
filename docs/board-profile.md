@@ -126,10 +126,10 @@ A profile may name its schema (`"$schema": "schema.json"`) for editors that use 
 
 ### Ethernet
 
-- Without `int`, the driver will have to ask the chip regularly.
+- Without `int`, the chip is asked every 10 ms.
 - `spiHost` is the SPI controller of the ESP32-S3 used by Ethernet: `2` (default) or
   `3`. The component bus (`spiBuses`) uses the other one.
-- The Ethernet driver is not written yet.
+- The Ethernet code compiles; it has not been tried on a board.
 
 ### Input
 

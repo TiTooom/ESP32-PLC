@@ -306,7 +306,7 @@ LinkPlan Api::update(const LinkInputs& inputs)
 
 bool Api::admits(std::string_view host, std::string_view origin, Origin from) const
 {
-    if (from == Origin::kHotspot ? !plan_.webOnHotspot : !plan_.webOnPlant) return false;
+    if (!serves(from)) return false;
     if (!addressedByNumber(host)) return false;
     constexpr std::string_view kScheme = "http://";
     return origin.empty() || (origin.substr(0, kScheme.size()) == kScheme &&

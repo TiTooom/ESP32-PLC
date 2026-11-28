@@ -6,12 +6,18 @@ What the firmware does on a board. The logic is in `firmware/lib/core/` and
 
 ## Start-up
 
-1. The outputs go to their rest values (see [board drivers](board-drivers.md)).
+1. The outputs go to their rest values (see [board drivers](board-drivers.md)). Then the
+   random generator is seeded, before the radio and the analog inputs are used.
 2. The flash storage is mounted. A partition that cannot be mounted is **formatted**: a
    new board, or lost content. The console says so.
-3. The stored program is read and checked. Without a usable one, the controller waits in
-   STOP. Nothing can send a program to the board yet.
+3. The password file and the stored program are read and checked. Without a usable
+   program, the controller waits in STOP.
 4. The component tasks start, then the scan task, then the supervisor.
+5. The network settings are read, the interfaces start, then the web server and the web
+   task.
+
+**A program does not start by itself.** Only a demonstration build starts its program,
+and only on a board that has a password: without one nobody could stop it.
 
 ## Tasks
 
@@ -20,7 +26,9 @@ What the firmware does on a board. The logic is in `firmware/lib/core/` and
 | scan | 1 | highest of the firmware | one cycle every 10 ms |
 | supervisor | 0 | just below | if no cycle ends for 1 s: tries to put the outputs at rest, then restarts the board |
 | service, one per group | 0 | low | calls the components |
-| loop | 1 | lowest | console report |
+| web | 0 | lowest | button, sessions, links, interfaces, live values, console report |
+| web server | 0 | lowest | answers the requests; hashes passwords |
+| loop | 1 | lowest | holds the outputs at rest if the scan task could not start; says so if the web task is stuck |
 
 Critical components and slow ones (calls above 20 ms) have a task of their own; the
 others share one. The cycle waits for a sign of life of a component for two of its
@@ -48,7 +56,7 @@ through a mailbox (`plc/scan_mailbox.h`): one job at a time, done between two cy
   loaded again; without one, the new program stays in memory until a restart.
 - The wait of the caller is 1 s on top of two scan periods.
 
-The logic is tested on a PC; no web task uses it on a board yet.
+The logic is tested on a PC.
 
 ## Restarts and faults
 

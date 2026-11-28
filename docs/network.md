@@ -1,14 +1,16 @@
 # Network
 
-The network is being written. The share of the connections (`firmware/lib/core/`), the
-settings and the choice of the links (`firmware/lib/services/`) exist, tested on a PC.
-**The firmware opens no network connection yet.** The choices behind are in
-[ADR-0005](adr/0005-network-access.md).
+The share of the connections (`firmware/lib/core/`), the settings, the choice of the
+links and the driver that applies it (`firmware/lib/services/`) are tested on a PC. The
+Wi-Fi and Ethernet code (`firmware/lib/esp32/`) compiles only: **no connection has been
+tried on a board.** The choices behind are in [ADR-0005](adr/0005-network-access.md) and
+[ADR-0008](adr/0008-chip-network.md).
 
 ## Links
 
-`plc/link_policy.h` decides which interfaces run and where the web is served. A driver,
-not written yet, will follow it. All of this is meant to be set from the web interface.
+`plc/link_policy.h` decides which interfaces run and where the web is served, and
+`plc/link_driver.h` makes the interfaces follow. All of this is set through the web
+interface ([API](api.md#network-settings)).
 
 The **plant network** is the one the user's site provides, by Ethernet or by Wi-Fi. The
 **access point** is the Wi-Fi network the board opens itself (hotspot).
@@ -52,6 +54,25 @@ other. The access point stays open while the link in use has not been confirmed,
 none has been. A board that falls back on a link nobody has tried opens its access point
 at once. The confirmation is saved with the settings, when the program is not running.
 
+### Driver
+
+- New settings are applied 1 s after they are saved: the answer leaves first. Only the
+  interfaces whose settings changed start again.
+- An interface that cannot start is tried again every 5 s.
+- Without a name, the access point is called `ESP32-PLC-` followed by four digits of the
+  address of the board. Its address is `192.168.4.1`.
+- A request is told to come from the access point or from the plant network by the
+  address the board was reached at.
+- **The board is not a router.** An IPv4 packet that is not sent to the interface it came
+  by is dropped, so nothing passes between the access point and the plant network, in
+  either direction. An interface still without an address takes only broadcasts and the
+  answers of an address server. The ESP-IDF libraries are built to forward: the firmware filters at
+  link time (`--wrap=ip4_input`). **To be checked on a board.**
+- A plant network that gives the board an address in `192.168.4.0/24`, the subnet of the
+  access point, is stopped at once, reported on the console, and tried again 60 s later.
+- The Wi-Fi driver stays on once started, also when no Wi-Fi network is joined and the
+  access point is closed.
+
 ## Connections
 
 The platform has a fixed number of sockets (16 on the ESP32-S3 libraries used here).
@@ -75,8 +96,9 @@ highest priority.
 | no room for the web | nothing is served |
 | invalid request | no socket for the web, or more than 8 other services: none of those is served, the web is if it fits |
 
-The same function is meant to check a configuration before it is saved and to choose
-what starts. Neither use is written yet.
+At start-up the firmware asks for the web only: 4 clients and 3 sockets of the server,
+with 3 kept for the system. The other services are not written, so no configuration is
+checked against the budget yet.
 
 ## Settings
 
@@ -107,8 +129,8 @@ Check, before saving and after reading:
 - Wi-Fi password: empty (open network) or 8 to 63 printable ASCII characters. The
   64-digit hexadecimal key is not accepted.
 - Access point password: 8 to 63 printable ASCII characters. It cannot be empty.
-- Fixed address of an enabled interface: a usable address, neither the first nor the
-  last of its subnet; a mask of ones followed by zeros, with room for two machines;
+- Fixed address of an enabled interface: a usable address outside `192.168.4.0/24` (the
+  access point), neither the first nor the last of its subnet; a mask of ones followed by zeros, with room for two machines;
   a gateway (optional) in the same subnet; a DNS server (optional) with a usable address.
 
 | Reading | Result |

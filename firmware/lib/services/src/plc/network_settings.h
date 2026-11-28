@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include <plc/network.h>
 #include <plc/storage.h>
 
 namespace plc {
@@ -15,21 +16,6 @@ inline constexpr uint16_t kMinFallbackS = 5;
 inline constexpr uint16_t kMaxFallbackS = 600;
 inline constexpr uint16_t kMinRetryS = 10;
 inline constexpr uint16_t kMaxRetryS = 3600;
-
-// An IPv4 address as a number, the first byte of the dotted form on top.
-constexpr uint32_t ipv4(uint8_t a, uint8_t b, uint8_t c, uint8_t d)
-{
-    return static_cast<uint32_t>(a) << 24 | static_cast<uint32_t>(b) << 16 |
-           static_cast<uint32_t>(c) << 8 | d;
-}
-
-struct IpSettings {
-    bool dhcp = true;  // else the four values below
-    uint32_t address = 0;
-    uint32_t mask = 0;
-    uint32_t gateway = 0;  // 0 without one
-    uint32_t dns = 0;      // 0 without one
-};
 
 struct EthernetSettings {
     bool enabled = true;  // ignored by a board without Ethernet

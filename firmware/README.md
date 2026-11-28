@@ -5,7 +5,7 @@ PLC engine and drivers (PlatformIO project).
 ## Status
 
 - `lib/core/`: engine core, no Arduino code. Tested on a PC only:
-  `pio test -e native` passes (1209 tests with the drivers, services and components). It contains:
+  `pio test -e native` passes (1232 tests with the drivers, services and components). It contains:
   - types, CRC-32, block registry, program validation against
     [docs/program-format.md](../docs/program-format.md), memory image, virtual machine;
   - the nine standard blocks (TON, TOF, TP, CTU, CTD, R_TRIG, F_TRIG, SR, RS);
@@ -15,7 +15,7 @@ PLC engine and drivers (PlatformIO project).
   - the component interface (`plc/component.h`) and its host (`plc/component_host.h`):
     service calls at each component's period, exchanges with the scan without locks
     (triple buffers), commands, time limits, detected silences;
-  - the share of the [network connections](../docs/network.md), not used yet.
+  - the share of the [network connections](../docs/network.md).
 - `lib/ports/`: the headers that board code includes. `plc/ports.h` brings the
   interfaces `Clock`, `IoDriver` and `Watchdog`, declared in the core; tests use fakes
   from `../tests/common/`. `plc/board.h` declares the board description and
@@ -28,7 +28,7 @@ PLC engine and drivers (PlatformIO project).
   [login](../docs/access.md) and the routes of the [web API](../docs/api.md). Tested on
   a PC.
 - `lib/esp32/`: pins, I2C bus, clock, flash storage, watchdog, tasks, component
-  resources and cryptography of an ESP32. Compiled only.
+  resources, cryptography, Wi-Fi, Ethernet and web server of an ESP32. Compiled only.
 - `components/`: [components](../docs/components.md), one folder each: the template and
   the SHT3x sensor.
 - `scripts/`: [board profiles](../docs/board-profile.md). `board_profile.py` checks
@@ -36,10 +36,13 @@ PLC engine and drivers (PlatformIO project).
   `board_header.py` writes the C++ header of a board, and `pio_board.py` runs all of this
   before a board environment is compiled.
 - `src/main.cpp` builds the station: outputs at rest first, then the stored program, the
-  component tasks (the published boards declare no component), the scan task and the
-  supervisor. `loop()` prints the state and the scan time.
-- RAM, measured by compilation only on ESP32-S3: about 156 KB of static internal RAM out
-  of 320 KB, of which the controller takes about 90 KB.
+  component tasks (the published boards declare no component), the scan task, the
+  supervisor, then the web: interfaces, server and web task, which prints the state, the
+  addresses and the scan time.
+- Memory, measured by compilation only on ESP32-S3: about 180 KB of static internal RAM
+  out of 320 KB, of which the controller takes about 90 KB, and about 1.1 MB of flash.
+  The web adds 64 KB of buffers at start-up, in external RAM when the board has it. What
+  the radio and the server use while running has not been measured.
 - Nothing has been run on a board. `pio run` compiles for the two board environments.
 
 Pinned platform: pioarduino 55.03.311 (Arduino-ESP32 3.3.11).

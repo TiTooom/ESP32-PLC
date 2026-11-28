@@ -77,6 +77,8 @@ NetworkError checkIp(const IpSettings& ip)
 {
     if (ip.dhcp) return NetworkError::kNone;
     if (!hostAddress(ip.address)) return NetworkError::kAddress;
+    // Taken by the access point of the board.
+    if (takenByHotspot(ip.address)) return NetworkError::kAddress;
     // Ones then zeros, with room for two machines at least.
     const uint32_t hosts = ~ip.mask;
     if (ip.mask == 0 || (hosts & (hosts + 1u)) != 0 || hosts < 3) return NetworkError::kMask;
