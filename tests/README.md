@@ -25,6 +25,9 @@ pio test -e native -f test_program_fuzz -v   # one suite, with its output
 | Suite | Checks |
 |---|---|
 | `test_smoke` | the toolchain |
+| `test_driver_inputs` | input pins: pulls, inversion, filter, failures |
+| `test_driver_tca9554` | expander: safe start, refresh, restarted or silent chip |
+| `test_driver_board_io` | a whole board: rest at start, mapping of outputs, failures, with the controller |
 | `test_crc32` | CRC-32 values and chaining |
 | `test_block_registry` | registration limits |
 | `test_program_header` | header, CRC, sizes, truncation, count limits |

@@ -140,6 +140,7 @@ def render(profile):
         _boolean(profile.get("wifi", False)),
         optional_pin("statusLed"),
         optional_pin("buzzer"),
+        _boolean(profile.get("buzzer", {}).get("activeLow", False)),
         buttons,
     ]
     lines.append("inline constexpr BoardProfile kBoard = {")

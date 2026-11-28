@@ -3,14 +3,14 @@
 Turn an ESP32 into a **programmable logic controller**, programmed directly from a web
 browser.
 
-> Status: not usable yet. The engine core in `firmware/lib/core/` is written and tested
-> on a PC only (`pio test -e native`, 852 tests passing). It is not connected to the
-> firmware: `main.cpp` only creates objects, prints the board name and waits. Two board
-> profiles are checked and built into the firmware, one build environment per board, but
-> there is no board driver, real component, network or web editor yet, and nothing has
-> been run on a board. The formats are described in
-> [docs/program-format.md](docs/program-format.md) and
-> [docs/board-profile.md](docs/board-profile.md).
+> Status: not usable yet. The engine core and the board drivers are written and tested on
+> a PC only (`pio test -e native`, 916 tests passing). Two board profiles are checked
+> and built into the firmware, one build environment per board. The firmware only holds
+> the outputs of the board at rest: it runs no program yet. There is no real component,
+> network or web editor, and nothing has been run on a board. See
+> [the program format](docs/program-format.md),
+> [the board profiles](docs/board-profile.md) and
+> [the board drivers](docs/board-drivers.md).
 
 ## Goals
 
@@ -88,7 +88,12 @@ In `firmware/lib/core/`, tested on a PC only:
   and `update`, safe state after a failure, and the values the scan cycle sees. Tested
   with a simulated component only.
 
-Not implemented yet: the scan task on a board, input and output drivers, real components, a watchdog on a board, forcing, network
+In `firmware/lib/drivers/`, tested on a PC with simulated hardware: digital inputs with
+inversion and filter, outputs on chip pins and on TCA9554 expanders, rest values at
+start, detection of a silent or restarted expander (see
+[board drivers](docs/board-drivers.md)).
+
+Not implemented yet: the scan task on a board, real components, a watchdog on a board, forcing, network
 values, web API, editor, and the service tasks on a board.
 
 ### Scan cycle
@@ -208,10 +213,10 @@ With [PlatformIO](https://platformio.org/):
 cd firmware
 pio run                                        # ESP32-S3-DevKitC-1
 pio run -e waveshare_esp32_s3_poe_eth_8di_8ro  # Waveshare board
-pio test -e native                             # engine tests on the PC
+pio test -e native                             # engine and driver tests on the PC
 ```
 
-The firmware built is still a placeholder.
+The firmware built holds the outputs at rest and runs no program yet.
 
 Details in [firmware/](firmware/). Board profiles are checked with Python, from the
 repository root:
@@ -224,8 +229,8 @@ python firmware/scripts/board_profile.py
 
 | Board | Status |
 |---|---|
-| Waveshare ESP32-S3-POE-ETH-8DI-8RO (8 inputs, 8 relays, PoE Ethernet) | builds, no driver yet, not tried on the board |
-| ESP32-S3-DevKitC-1 | builds, no driver yet, not tried on the board |
+| Waveshare ESP32-S3-POE-ETH-8DI-8RO (8 inputs, 8 relays, PoE Ethernet) | builds with its drivers, not tried on the board |
+| ESP32-S3-DevKitC-1 | builds with its drivers, not tried on the board |
 | Other ESP32 chips (ESP32, S2, C3, C6) | later |
 
 ## Roadmap

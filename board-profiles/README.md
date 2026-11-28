@@ -20,4 +20,4 @@ python firmware/scripts/board_profile.py
 ```
 
 Each profile has a PlatformIO environment of the same name, which builds it into the
-firmware. No driver uses it yet.
+firmware, for the [board drivers](../docs/board-drivers.md).

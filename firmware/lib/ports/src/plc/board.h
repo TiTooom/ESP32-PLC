@@ -73,8 +73,9 @@ struct BoardProfile {
     size_t expanderCount;
     const BoardEthernet* ethernet;  // null without Ethernet
     bool wifi;
-    int8_t statusLedGpio;  // kNoPin without LED
-    int8_t buzzerGpio;     // kNoPin without buzzer
+    int8_t statusLedGpio = kNoPin;
+    int8_t buzzerGpio = kNoPin;
+    bool buzzerActiveLow;  // the buzzer sounds when its pin is low
     const BoardInput* buttons;
     size_t buttonCount;
 };

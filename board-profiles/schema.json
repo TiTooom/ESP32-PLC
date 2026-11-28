@@ -54,7 +54,13 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["gpio"],
-      "properties": { "gpio": { "$ref": "#/$defs/gpio" } }
+      "properties": {
+        "gpio": { "$ref": "#/$defs/gpio" },
+        "activeLow": {
+          "description": "The buzzer sounds when the pin is low. Default: false.",
+          "type": "boolean"
+        }
+      }
     },
     "buttons": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/input" } },
     "reservedPins": { "type": "array", "maxItems": 49, "items": { "$ref": "#/$defs/reservedPin" } }

@@ -43,7 +43,7 @@ Before compiling, `firmware/scripts/pio_board.py`:
    `plc::generated::kBoard`, of the type `plc::BoardProfile` declared in
    [`plc/board.h`](../firmware/lib/ports/src/plc/board.h).
 
-The firmware only prints the board name so far: no driver uses the description yet.
+The [board drivers](board-drivers.md) use this description.
 
 To add a board: write its profile, add its environment to `firmware/platformio.ini` and
 run the [profile tests](../tests/README.md).
@@ -103,7 +103,7 @@ description matches the real board.
 | `ethernet` | no | `type` (`w5500`), `sck`, `mosi`, `miso`, `cs`, `int`, `reset` if wired, `phyAddress` |
 | `wifi` | no | `true` or `false` |
 | `statusLed` | no | `gpio`, `type` (`rgb`) |
-| `buzzer` | no | `gpio` |
+| `buzzer` | no | `gpio`, `activeLow` (default `false`: sounds when high) |
 | `buttons` | no | same keys as an input |
 | `reservedPins` | no | `gpio` and `reason`: pins that nothing else may use |
 

@@ -1,0 +1,7 @@
+{
+  "name": "plc-esp32",
+  "version": "0.1.0",
+  "description": "PLC chip bindings for the ESP32 family: pins, I2C bus and clock (Arduino core).",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

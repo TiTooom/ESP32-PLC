@@ -70,7 +70,8 @@ static void dump(const plc::BoardProfile& b)
         std::printf("ethernet=%d %d %d %d %d %d %d\n", e.sck, e.mosi, e.miso, e.cs, e.interrupt,
                     e.reset, e.phyAddress);
     }
-    std::printf("wifi=%d\nstatusLed=%d\nbuzzer=%d\n", b.wifi, b.statusLedGpio, b.buzzerGpio);
+    std::printf("wifi=%d\nstatusLed=%d\nbuzzer=%d %d\n", b.wifi, b.statusLedGpio, b.buzzerGpio,
+                b.buzzerActiveLow);
     points("buttons", b.buttons, b.buttonCount);
     const plc::OutputImage rest = plc::safeOutputImage(b);
     std::printf("rest=");
@@ -139,7 +140,8 @@ def expected_dump(profile):
         lines.append("ethernet=none")
     lines.append(f"wifi={int(profile.get('wifi', False))}")
     lines.append(f"statusLed={profile.get('statusLed', {}).get('gpio', -1)}")
-    lines.append(f"buzzer={profile.get('buzzer', {}).get('gpio', -1)}")
+    buzzer = profile.get("buzzer", {})
+    lines.append(f"buzzer={buzzer.get('gpio', -1)} {int(buzzer.get('activeLow', False))}")
     lines += points("buttons")
     rest = "".join(str(int(p.get("safe", False))) for p in outputs).ljust(256, "0")
     lines.append(f"rest={rest} 0")
@@ -175,6 +177,7 @@ class Header(Case):
         profile = board(
             verified="board",
             wifi=True,
+            buzzer={"gpio": 46, "activeLow": True},
             inputs=[
                 {"name": "I1", "gpio": 4, "activeLow": True, "pull": "up", "filterMs": 1000},
                 {"name": "I2", "gpio": 6, "pull": "down"},

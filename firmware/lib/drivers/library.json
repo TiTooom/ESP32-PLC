@@ -1,0 +1,7 @@
+{
+  "name": "plc-drivers",
+  "version": "0.1.0",
+  "description": "PLC board drivers: digital inputs and outputs, I2C expanders. Standard C++17 only.",
+  "frameworks": "*",
+  "platforms": "*"
+}

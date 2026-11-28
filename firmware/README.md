@@ -5,7 +5,7 @@ PLC engine and drivers (PlatformIO project).
 ## Status
 
 - `lib/core/`: engine core, no Arduino code. Tested on a PC only:
-  `pio test -e native` passes (852 tests). It contains:
+  `pio test -e native` passes (916 tests with the drivers). It contains:
   - types, CRC-32, block registry, program validation against
     [docs/program-format.md](../docs/program-format.md), memory image, virtual machine;
   - the nine standard blocks (TON, TOF, TP, CTU, CTD, R_TRIG, F_TRIG, SR, RS);
@@ -17,16 +17,18 @@ PLC engine and drivers (PlatformIO project).
     (triple buffers), commands, time limits, detected silences.
 - `lib/ports/`: the headers that board code includes. `plc/ports.h` brings the
   interfaces `Clock`, `IoDriver` and `Watchdog`, declared in the core; tests use fakes
-  from `../tests/common/`. `plc/board.h` declares the board description, which no driver
-  uses yet.
+  from `../tests/common/`. `plc/board.h` declares the board description and
+  `plc/hardware.h` what the drivers need from the chip.
+- `lib/drivers/`: [board drivers](../docs/board-drivers.md), no Arduino code: digital
+  inputs, outputs on pins and TCA9554 expanders. Tested on a PC.
+- `lib/esp32/`: pins, I2C bus and clock of an ESP32. Compiled only.
 - `scripts/`: [board profiles](../docs/board-profile.md). `board_profile.py` checks
   their structure, `board_rules.py` their pins, names and references,
   `board_header.py` writes the C++ header of a board, and `pio_board.py` runs all of this
   before a board environment is compiled.
-- Not connected yet: `src/main.cpp` is a placeholder. It creates static objects and a
-  `loop()` that only waits; `setup()` prints the board name. No task runs the scan cycle
-  or the component services on a board. There are no board drivers, real components,
-  network or web server.
+- Not connected yet: `src/main.cpp` puts the outputs of the board at rest first, then
+  writes them again every 100 ms. It runs no program: no task runs the scan cycle or the
+  component services on a board. There are no real components, network or web server.
 - Known limit, for the next milestone: with a single service task, a slow component can
   make its neighbours look silent.
 - Size, measured by compilation only on ESP32-S3 (not flashed): the controller needs
