@@ -8,6 +8,8 @@
 #include <plc/program.h>
 #include <plc/standard_blocks.h>
 
+#include <generated_board.h>  // the board profile of the build environment
+
 namespace {
 
 // Engine objects live in static storage: they are too large for a task stack.
@@ -20,6 +22,7 @@ namespace {
 void setup()
 {
     Serial.begin(115200);
+    Serial.println(plc::generated::kBoard.name);
 }
 
 void loop()

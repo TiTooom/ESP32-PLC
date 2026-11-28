@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ESP32 PLC board profile",
+  "description": "One commercial board. The board is chosen when the firmware is built.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "name", "verified", "chip", "memory", "console", "inputs", "outputs"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "format": { "description": "Version of the profile format.", "const": 1 },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "$ref": "#/$defs/text" },
+    "verified": {
+      "description": "board: tried on the real board. documentation: taken from its documentation.",
+      "enum": ["board", "documentation"]
+    },
+    "chip": { "enum": ["esp32s3"] },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["flashMb", "psramMb", "psramMode"],
+      "properties": {
+        "flashMb": { "enum": [4, 8, 16, 32] },
+        "psramMb": { "enum": [0, 2, 8, 16] },
+        "psramMode": { "enum": ["none", "quad", "octal"] }
+      }
+    },
+    "console": {
+      "description": "usb: native USB port. uart: UART0 through a serial adapter.",
+      "enum": ["usb", "uart"]
+    },
+    "i2cBuses": { "type": "array", "maxItems": 2, "items": { "$ref": "#/$defs/i2cBus" } },
+    "expanders": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/expander" } },
+    "inputs": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/input" } },
+    "outputs": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "oneOf": [{ "$ref": "#/$defs/gpioOutput" }, { "$ref": "#/$defs/expanderOutput" }]
+      }
+    },
+    "ethernet": { "$ref": "#/$defs/ethernet" },
+    "wifi": { "type": "boolean" },
+    "statusLed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gpio", "type"],
+      "properties": {
+        "gpio": { "$ref": "#/$defs/gpio" },
+        "type": { "enum": ["rgb"] }
+      }
+    },
+    "buzzer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gpio"],
+      "properties": { "gpio": { "$ref": "#/$defs/gpio" } }
+    },
+    "buttons": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/input" } },
+    "reservedPins": { "type": "array", "maxItems": 49, "items": { "$ref": "#/$defs/reservedPin" } }
+  },
+  "$defs": {
+    "text": {
+      "description": "One line of text, without control characters.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$"
+    },
+    "id":{ "type": "string", "maxLength": 47, "pattern": "^[a-z][a-z0-9_]*$" },
+    "pointName": { "type": "string", "maxLength": 47, "pattern": "^[A-Za-z][A-Za-z0-9_]*$" },
+    "gpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+    "i2cBus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "sda", "scl", "hz"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "sda": { "$ref": "#/$defs/gpio" },
+        "scl": { "$ref": "#/$defs/gpio" },
+        "hz": { "type": "integer", "minimum": 10000, "maximum": 1000000 }
+      }
+    },
+    "expander": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "bus", "address"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "enum": ["tca9554"] },
+        "bus": { "$ref": "#/$defs/id" },
+        "address": {
+          "description": "7-bit I2C address, such as 0x20.",
+          "type": "string",
+          "pattern": "^0x[0-7][0-9A-Fa-f]$"
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "gpio"],
+      "properties": {
+        "name": { "$ref": "#/$defs/pointName" },
+        "gpio": { "$ref": "#/$defs/gpio" },
+        "activeLow": { "description": "Default: false.", "type": "boolean" },
+        "pull": { "description": "Default: none.", "enum": ["none", "up", "down"] },
+        "filterMs": {
+          "description": "Time a level must hold before it is accepted. Default: 0.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      }
+    },
+    "gpioOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "gpio"],
+      "properties": {
+        "name": { "$ref": "#/$defs/pointName" },
+        "gpio": { "$ref": "#/$defs/gpio" },
+        "activeLow": { "description": "Default: false.", "type": "boolean" },
+        "safe": {
+          "description": "Value of the output (%Q) at rest, in stop and in fault, before activeLow. Default: false.",
+          "type": "boolean"
+        }
+      }
+    },
+    "expanderOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "expander", "channel"],
+      "properties": {
+        "name": { "$ref": "#/$defs/pointName" },
+        "expander": { "$ref": "#/$defs/id" },
+        "channel": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "activeLow": { "description": "Default: false.", "type": "boolean" },
+        "safe": {
+          "description": "Value of the output (%Q) at rest, in stop and in fault, before activeLow. Default: false.",
+          "type": "boolean"
+        }
+      }
+    },
+    "ethernet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "sck", "mosi", "miso", "cs", "int", "phyAddress"],
+      "properties": {
+        "type": { "enum": ["w5500"] },
+        "sck": { "$ref": "#/$defs/gpio" },
+        "mosi": { "$ref": "#/$defs/gpio" },
+        "miso": { "$ref": "#/$defs/gpio" },
+        "cs": { "$ref": "#/$defs/gpio" },
+        "int": { "$ref": "#/$defs/gpio" },
+        "reset": { "description": "Absent when not wired.", "$ref": "#/$defs/gpio" },
+        "phyAddress": { "type": "integer", "minimum": 0, "maximum": 31 }
+      }
+    },
+    "reservedPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gpio", "reason"],
+      "properties": {
+        "gpio": { "$ref": "#/$defs/gpio" },
+        "reason": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

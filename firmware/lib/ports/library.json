@@ -1,7 +1,7 @@
 {
   "name": "plc-ports",
   "version": "0.1.0",
-  "description": "PLC engine ports: clock, I/O and watchdog interfaces. Standard C++17 only.",
+  "description": "PLC engine ports: clock, I/O and watchdog interfaces, board description. Standard C++17 only.",
   "frameworks": "*",
   "platforms": "*"
 }

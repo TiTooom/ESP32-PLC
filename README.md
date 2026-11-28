@@ -4,11 +4,13 @@ Turn an ESP32 into a **programmable logic controller**, programmed directly from
 browser.
 
 > Status: not usable yet. The engine core in `firmware/lib/core/` is written and tested
-> on a PC only (`pio test -e native`, 852 tests passing). It compiles for ESP32-S3, but it
-> is not connected to the firmware: `main.cpp` only creates objects and waits. There is
-> no board driver, board profile, real component, network or web editor yet, and nothing
-> has been run on a board. The binary program format is described in
-> [docs/program-format.md](docs/program-format.md).
+> on a PC only (`pio test -e native`, 852 tests passing). It is not connected to the
+> firmware: `main.cpp` only creates objects, prints the board name and waits. Two board
+> profiles are checked and built into the firmware, one build environment per board, but
+> there is no board driver, real component, network or web editor yet, and nothing has
+> been run on a board. The formats are described in
+> [docs/program-format.md](docs/program-format.md) and
+> [docs/board-profile.md](docs/board-profile.md).
 
 ## Goals
 
@@ -86,9 +88,8 @@ In `firmware/lib/core/`, tested on a PC only:
   and `update`, safe state after a failure, and the values the scan cycle sees. Tested
   with a simulated component only.
 
-Not implemented yet: the scan task on a board, input and output drivers, board
-profiles, real components, a watchdog on a board, forcing, network values, web API,
-editor, and the service tasks on a board.
+Not implemented yet: the scan task on a board, input and output drivers, real components, a watchdog on a board, forcing, network
+values, web API, editor, and the service tasks on a board.
 
 ### Scan cycle
 
@@ -205,18 +206,26 @@ With [PlatformIO](https://platformio.org/):
 
 ```sh
 cd firmware
-pio run              # build for ESP32-S3 (the firmware is still a placeholder)
-pio test -e native   # host tests
+pio run                                        # ESP32-S3-DevKitC-1
+pio run -e waveshare_esp32_s3_poe_eth_8di_8ro  # Waveshare board
+pio test -e native                             # engine tests on the PC
 ```
 
-Details in [firmware/](firmware/).
+The firmware built is still a placeholder.
+
+Details in [firmware/](firmware/). Board profiles are checked with Python, from the
+repository root:
+
+```sh
+python firmware/scripts/board_profile.py
+```
 
 ## Target boards
 
 | Board | Status |
 |---|---|
-| Waveshare ESP32-S3-POE-ETH-8DI-8RO (8 inputs, 8 relays, PoE Ethernet) | planned |
-| ESP32-S3-DevKitC-1 | planned |
+| Waveshare ESP32-S3-POE-ETH-8DI-8RO (8 inputs, 8 relays, PoE Ethernet) | builds, no driver yet, not tried on the board |
+| ESP32-S3-DevKitC-1 | builds, no driver yet, not tried on the board |
 | Other ESP32 chips (ESP32, S2, C3, C6) | later |
 
 ## Roadmap

@@ -1,6 +1,20 @@
 # tests
 
-Tests run on the host, without a board (Unity framework). One `test_*` folder per suite.
+Tests run on the host, without a board.
+
+## Board profiles
+
+`profiles/` tests the profile check, the generated C++ header and the environments of
+`platformio.ini` (Python 3.9 or later, standard library only). The header tests compile it
+with `g++` and are reported as skipped without it. From the repository root:
+
+```sh
+python -m unittest discover -s tests/profiles
+```
+
+## Engine
+
+Unity framework. One `test_*` folder per suite.
 
 ```sh
 cd firmware

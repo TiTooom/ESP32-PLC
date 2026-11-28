@@ -1,0 +1,63 @@
+{
+  "$schema": "schema.json",
+  "format": 1,
+  "id": "waveshare_esp32_s3_poe_eth_8di_8ro",
+  "name": "Waveshare ESP32-S3-POE-ETH-8DI-8RO",
+  "verified": "documentation",
+  "chip": "esp32s3",
+  "memory": { "flashMb": 16, "psramMb": 8, "psramMode": "octal" },
+  "console": "usb",
+  "i2cBuses": [{ "id": "i2c0", "sda": 42, "scl": 41, "hz": 100000 }],
+  "expanders": [{ "id": "relays", "type": "tca9554", "bus": "i2c0", "address": "0x20" }],
+  "inputs": [
+    { "name": "DI1", "gpio": 4, "activeLow": true },
+    { "name": "DI2", "gpio": 5, "activeLow": true },
+    { "name": "DI3", "gpio": 6, "activeLow": true },
+    { "name": "DI4", "gpio": 7, "activeLow": true },
+    { "name": "DI5", "gpio": 8, "activeLow": true },
+    { "name": "DI6", "gpio": 9, "activeLow": true },
+    { "name": "DI7", "gpio": 10, "activeLow": true },
+    { "name": "DI8", "gpio": 11, "activeLow": true }
+  ],
+  "outputs": [
+    { "name": "RO1", "expander": "relays", "channel": 0 },
+    { "name": "RO2", "expander": "relays", "channel": 1 },
+    { "name": "RO3", "expander": "relays", "channel": 2 },
+    { "name": "RO4", "expander": "relays", "channel": 3 },
+    { "name": "RO5", "expander": "relays", "channel": 4 },
+    { "name": "RO6", "expander": "relays", "channel": 5 },
+    { "name": "RO7", "expander": "relays", "channel": 6 },
+    { "name": "RO8", "expander": "relays", "channel": 7 }
+  ],
+  "ethernet": {
+    "type": "w5500",
+    "sck": 15,
+    "mosi": 13,
+    "miso": 14,
+    "cs": 16,
+    "int": 12,
+    "phyAddress": 1
+  },
+  "wifi": true,
+  "statusLed": { "gpio": 38, "type": "rgb" },
+  "buzzer": { "gpio": 46 },
+  "buttons": [{ "name": "BOOT", "gpio": 0, "activeLow": true, "pull": "up" }],
+  "reservedPins": [
+    { "gpio": 19, "reason": "native USB" },
+    { "gpio": 20, "reason": "native USB" },
+    { "gpio": 26, "reason": "flash" },
+    { "gpio": 27, "reason": "flash" },
+    { "gpio": 28, "reason": "flash" },
+    { "gpio": 29, "reason": "flash" },
+    { "gpio": 30, "reason": "flash" },
+    { "gpio": 31, "reason": "flash" },
+    { "gpio": 32, "reason": "flash" },
+    { "gpio": 33, "reason": "octal PSRAM" },
+    { "gpio": 34, "reason": "octal PSRAM" },
+    { "gpio": 35, "reason": "octal PSRAM" },
+    { "gpio": 36, "reason": "octal PSRAM" },
+    { "gpio": 37, "reason": "octal PSRAM" },
+    { "gpio": 43, "reason": "UART0" },
+    { "gpio": 44, "reason": "UART0" }
+  ]
+}

@@ -15,26 +15,31 @@ PLC engine and drivers (PlatformIO project).
   - the component interface (`plc/component.h`) and its host (`plc/component_host.h`):
     service calls at each component's period, exchanges with the scan without locks
     (triple buffers), commands, time limits, detected silences.
-- `lib/ports/`: the header that board code includes (`plc/ports.h`). It declares
-  nothing itself; the interfaces `Clock`, `IoDriver` and `Watchdog` are in the core.
-  Tests use fakes from `../tests/common/`.
+- `lib/ports/`: the headers that board code includes. `plc/ports.h` brings the
+  interfaces `Clock`, `IoDriver` and `Watchdog`, declared in the core; tests use fakes
+  from `../tests/common/`. `plc/board.h` declares the board description, which no driver
+  uses yet.
+- `scripts/`: [board profiles](../docs/board-profile.md). `board_profile.py` checks
+  their structure, `board_rules.py` their pins, names and references,
+  `board_header.py` writes the C++ header of a board, and `pio_board.py` runs all of this
+  before a board environment is compiled.
 - Not connected yet: `src/main.cpp` is a placeholder. It creates static objects and a
-  `loop()` that only waits. No task runs the scan cycle or the component services on a
-  board. There are no board drivers, board profiles, real components, network or web
-  server.
+  `loop()` that only waits; `setup()` prints the board name. No task runs the scan cycle
+  or the component services on a board. There are no board drivers, real components,
+  network or web server.
 - Known limit, for the next milestone: with a single service task, a slow component can
   make its neighbours look silent.
 - Size, measured by compilation only on ESP32-S3 (not flashed): the controller needs
   about 88 KB of static RAM, the component host about 13.6 KB. Flash size has not been
   measured since the earlier probe of the core.
-- Nothing has been run on a board. `pio run` compiles for the two ESP32-S3 environments.
+- Nothing has been run on a board. `pio run` compiles for the two board environments.
 
 Pinned platform: pioarduino 55.03.311 (Arduino-ESP32 3.3.11).
 
 | Environment | Target |
 |---|---|
-| `esp32s3` (default) | ESP32-S3-DevKitC-1 N16R8, console on the "UART" USB port |
-| `esp32s3_usb` | ESP32-S3 N16R8, console on the native USB port |
+| `esp32_s3_devkitc_1_n16r8` (default) | ESP32-S3-DevKitC-1 N16R8, console on the "UART" USB port |
+| `waveshare_esp32_s3_poe_eth_8di_8ro` | Waveshare ESP32-S3-POE-ETH-8DI-8RO, console on the native USB port |
 | `native` | Host tests, no board needed (requires g++) |
 
 The `native` environment enables undefined-behaviour checks: `-fsanitize=undefined` with
@@ -46,9 +51,9 @@ AddressSanitizer is not available.
 From this folder:
 
 ```sh
-pio run                       # build
-pio run -e esp32s3 -t upload  # flash the board (not tried yet)
-pio test -e native            # run host tests (tests are in ../tests)
+pio run                                        # build for the default board
+pio run -e esp32_s3_devkitc_1_n16r8 -t upload  # flash the board (not tried yet)
+pio test -e native                             # host tests (tests are in ../tests)
 ```
 
 In VS Code, open this folder so the PlatformIO extension detects the project.
