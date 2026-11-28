@@ -91,6 +91,28 @@ bool Esp32I2cBus::readRegister(uint8_t address, uint8_t reg, uint8_t& value)
     return done;
 }
 
+bool Esp32I2cBus::write(uint8_t address, const uint8_t* data, size_t size)
+{
+    if (data == nullptr || size == 0 || size > kMaxI2cTransfer || !lock()) return false;
+    wire_.beginTransmission(address);
+    const bool queued = wire_.write(data, size) == size;
+    // Ended in any case: the Arduino core holds the bus until then.
+    const bool done = wire_.endTransmission() == 0 && queued;
+    unlock();
+    return done;
+}
+
+bool Esp32I2cBus::read(uint8_t address, uint8_t* data, size_t size)
+{
+    if (data == nullptr || size == 0 || size > kMaxI2cTransfer || !lock()) return false;
+    const bool done = wire_.requestFrom(address, size) == size;
+    if (done) {
+        for (size_t i = 0; i < size; ++i) data[i] = static_cast<uint8_t>(wire_.read());
+    }
+    unlock();
+    return done;
+}
+
 uint32_t Esp32Clock::nowMs()
 {
     return millis();

@@ -1,0 +1,7 @@
+{
+  "name": "plc-component-template",
+  "version": "1.0.0",
+  "description": "Model of a PLC component.",
+  "frameworks": "*",
+  "platforms": "*"
+}

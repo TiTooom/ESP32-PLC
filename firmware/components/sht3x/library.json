@@ -1,0 +1,7 @@
+{
+  "name": "plc-component-sht3x",
+  "version": "1.0.0",
+  "description": "SHT30, SHT31 and SHT35 temperature and humidity sensors.",
+  "frameworks": "*",
+  "platforms": "*"
+}

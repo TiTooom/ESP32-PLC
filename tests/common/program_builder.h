@@ -173,6 +173,13 @@ struct BlockEntry {
     uint32_t typeKey = 0;
     uint16_t version = 1;
     std::string name;  // empty for a standard block
+    std::vector<uint16_t> texts;  // string bound to each STRING pin
+
+    BlockEntry() = default;
+    BlockEntry(uint32_t key, uint16_t blockVersion, std::string instance = {})
+        : typeKey(key), version(blockVersion), name(std::move(instance))
+    {
+    }
 };
 
 struct StringEntry {
@@ -326,6 +333,12 @@ struct ProgramBuilder {
             append8(out, static_cast<uint8_t>(block.name.size()));
             append8(out, 0);
             appendPadded(out, block.name);
+            for (uint16_t text : block.texts) {
+                append16(out, text);
+            }
+            if (block.texts.size() % 2 != 0) {
+                append16(out, 0);
+            }
         }
         for (const StringEntry& entry : strings) {
             result.stringOffsets.push_back(out.size());

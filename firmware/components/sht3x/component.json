@@ -1,0 +1,9 @@
+{
+  "$schema": "../component.schema.json",
+  "standard": 1,
+  "type": "sht3x",
+  "header": "sht3x.h",
+  "class": "plc::Sht3x",
+  "resources": [{ "name": "sensor", "kind": "i2c", "addresses": ["0x44", "0x45"] }],
+  "parameters": []
+}

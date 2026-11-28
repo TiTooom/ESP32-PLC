@@ -93,6 +93,7 @@ private:
     // From the cycle to the service.
     struct Orders {
         int32_t inputs[kMaxOwnPins];
+        StringSlot texts[kMaxTextPins];  // STRING inputs
         uint32_t timeMs;        // end of the cycle that gave them
         uint32_t cycle;         // number of that cycle
         uint32_t exits;         // times the component stopped being driven
@@ -104,6 +105,7 @@ private:
     // From the service to the cycle.
     struct Status {
         int32_t outputs[kMaxOwnPins];
+        StringSlot texts[kMaxTextPins];  // STRING outputs
         uint32_t exits;     // latest value handled
         uint32_t command;   // latest command started or dropped
         uint32_t failures;  // since the start, wraps
@@ -116,6 +118,9 @@ private:
 
     struct CycleSide {
         int16_t instance = -1;  // in the bound program; -1 if absent
+        // String variables of the STRING pins in that program.
+        int16_t textFrom[kMaxTextPins] = {};
+        int16_t textTo[kMaxTextPins] = {};
         uint32_t exits = 0;
         uint32_t command = 0;
         uint32_t commandExits = 0;
@@ -147,6 +152,8 @@ private:
         uint8_t nameLength = 0;
         uint8_t inputs = 0;  // own pins
         uint8_t outputs = 0;
+        uint8_t textInputs = 0;  // STRING pins among them
+        uint8_t textOutputs = 0;
         bool hasCommand = false;
         bool critical = false;
         bool updatesWhenStopped = false;
@@ -168,8 +175,8 @@ private:
     static bool descriptorFits(const ComponentDescriptor& descriptor);
     static void describe(Slot& slot, const ComponentDescriptor& descriptor);
     void watchService(Slot& slot, const Status& status, uint32_t nowMs);
-    static void writePins(Slot& slot, const Status& status, int32_t* pins);
-    static void readPins(Slot& slot, const int32_t* pins, Orders& orders);
+    static void writePins(Slot& slot, const Status& status, Memory& memory);
+    static void readPins(Slot& slot, const Memory& memory, Orders& orders);
     static void abandonCommand(Status& status);
     static void fail(Slot& slot, ComponentError error);
     static bool cycleSilent(const Slot& slot, const Orders& orders, uint32_t nowMs);

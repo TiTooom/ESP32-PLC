@@ -118,6 +118,8 @@ public:
     {
         return instance < counts_.blocks ? blockTypes_[instance] : nullptr;
     }
+    // String variable bound to a STRING pin of a component instance; -1 for any other pin.
+    int boundString(size_t instance, size_t pin) const;
     bool isComponent(size_t instance) const
     {
         return instance < counts_.blocks && ((components_ >> instance) & 1u) != 0u;
@@ -179,6 +181,7 @@ private:
     uint64_t components_ = 0;
     const BlockType* blockTypes_[kMaxBlocks] = {};
     uint16_t blockOffsets_[kMaxBlocks] = {};
+    uint16_t bindingOffsets_[kMaxBlocks] = {};  // string bindings of each instance
     uint16_t stringOffsets_[kMaxStrings] = {};
     uint16_t symbolOffsets_[kMaxSymbols] = {};
     // Work area of the stack analysis: depth on entry of each instruction.

@@ -3,13 +3,15 @@
 Turn an ESP32 into a **programmable logic controller**, programmed directly from a web
 browser.
 
-> Status: not usable yet. The engine, the board drivers and the runtime are written and
-> tested on a PC only (`pio test -e native`, 992 tests passing). The firmware builds for
-> two ESP32-S3 boards and runs the scan cycle with a stored program, but nothing can send
-> a program to it yet, there is no real component, network or web editor, and **nothing
-> has been run on a board**. See [the program format](docs/program-format.md),
-> [the board profiles](docs/board-profile.md), [the board drivers](docs/board-drivers.md)
-> and [the runtime](docs/runtime.md).
+> Status: not usable yet. The engine, the board drivers, the runtime and the component
+> system are written and tested on a PC only (`pio test -e native`, 1013 tests
+> passing). The firmware builds for two ESP32-S3 boards and runs the scan cycle with a
+> stored program, but nothing can send a program to it yet, there is no network or web
+> editor, and **nothing has been run on a board**. See
+> [the program format](docs/program-format.md),
+> [the board profiles](docs/board-profile.md),
+> [the board drivers](docs/board-drivers.md), [the runtime](docs/runtime.md) and
+> [the components](docs/components.md).
 
 ## Goals
 
@@ -83,9 +85,9 @@ In `firmware/lib/core/`, tested on a PC only:
   case exceeds its share of the period is refused at load. Faults (scan overrun,
   failed I/O, arithmetic fault, critical component) are kept as a history, and the
   outputs go to their safe values.
-- Component host: service calls at each component's own period, a time limit on `begin`
-  and `update`, safe state after a failure, and the values the scan cycle sees. Tested
-  with a simulated component only.
+- Component host: service calls at each component's own period, a time limit on `begin`,
+  `update` and `safeState`, safe state after a failure, text pins, and the values the
+  scan cycle sees.
 
 In `firmware/lib/drivers/`, tested on a PC with simulated hardware: digital inputs with
 inversion and filter, outputs on chip pins and on TCA9554 expanders, rest values at
@@ -96,8 +98,12 @@ In `firmware/lib/services/` and `firmware/lib/esp32/`: the scan task, the watchd
 two program slots in flash, retained variables and the fall back after repeated crashes
 (see [the runtime](docs/runtime.md)). The ESP32 code is compiled, not run.
 
-Not implemented yet: real components, forcing, network values, web API, sending a program
-to a board, and the editor.
+Components: hardware given by the board (I2C, SPI, UART, pins, PWM, LED pulses, analog,
+counters, interrupts), declared in the board profile, one real example (SHT3x
+temperature and humidity sensor) and a template (see [components](docs/components.md)).
+
+Not implemented yet: forcing, network values, web API, sending a program to a board, and
+the editor.
 
 ### Scan cycle
 
@@ -135,8 +141,9 @@ standard, so the engine can use it without knowing it. The engine reads its
 | `update(inputs, outputs, start)` | Reads or acts, at the component's own period, from a service task and never from the scan. Returns ok, busy (command in progress) or error |
 | `safeState()` | Puts the hardware at rest and abandons any command. Short and bounded; also called after a failed `begin()` |
 
-The descriptor holds the component's own pins (inputs, then outputs). Hardware resources
-(I2C, SPI, UART, pins, PWM) are planned but not in the code yet.
+The descriptor holds the component's own pins (inputs, then outputs). The hardware
+(I2C, SPI, UART, pins, PWM, pulses, analog, counter, interrupt) is declared in the
+component manifest and wired in the board profile.
 
 ```mermaid
 sequenceDiagram
@@ -161,17 +168,18 @@ sequenceDiagram
     E-->>W: Live values
 ```
 
-Planned steps to add a component (the catalog, the board profile and the editor are not
-written yet):
+To add a component to a board:
 
-1. Copy the component template and write the functions above.
-2. Add one line to the board profile:
+1. Copy the [component template](firmware/components/_template/) and write the functions
+   above (or take an existing component).
+2. Add one entry to the board profile:
 
    ```json
-   { "type": "distance_vl53l0x", "name": "front", "address": "0x29" }
+   { "type": "sht3x", "name": "ambient", "sensor": { "bus": "i2c1", "address": "0x44" } }
    ```
 
-3. Build and flash. The block appears in the editor.
+3. Build and flash. The component catalog and the editor that would show the block are
+   not written yet.
 
 **One-shot commands** (send, move, measure on request) use the same signals everywhere:
 a rising edge on `execute` starts the command, `busy` is true while it runs, `done` is

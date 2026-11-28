@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ESP32 PLC component manifest",
+  "description": "component.json: what the build needs to know about a component (docs/components.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["standard", "type", "header", "class", "resources", "parameters"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "standard": { "description": "Version of the component standard.", "const": 1 },
+    "type": { "$ref": "#/$defs/id" },
+    "header": { "type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9_]*\\.h$" },
+    "class": { "type": "string", "maxLength": 96, "pattern": "^plc::[A-Z][A-Za-z0-9]*$" },
+    "resources": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/resource" } },
+    "parameters": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/parameter" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "maxLength": 47, "pattern": "^[a-z][a-z0-9_]*$" },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind"],
+      "properties": {
+        "name": { "$ref": "#/$defs/id" },
+        "kind": {
+          "enum": ["i2c", "spi", "uart", "digitalIn", "digitalOut", "pwm", "pulses", "analog", "counter", "interrupt"]
+        },
+        "addresses": {
+          "description": "i2c: the addresses the device can have.",
+          "type": "array",
+          "maxItems": 16,
+          "items": { "type": "string", "pattern": "^0x[0-7][0-9A-Fa-f]$" }
+        },
+        "hz": {
+          "description": "spi: clock. pwm: frequency.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40000000
+        },
+        "pull": { "description": "digitalIn, interrupt.", "enum": ["none", "up", "down"] },
+        "level": {
+          "description": "digitalOut: level from the start, fixed or that of a boolean parameter.",
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["parameter"],
+              "properties": { "parameter": { "$ref": "#/$defs/id" } }
+            }
+          ]
+        }
+      }
+    },
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "$ref": "#/$defs/id" },
+        "type": { "enum": ["int", "bool"] },
+        "default": {},
+        "minimum": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+        "maximum": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 }
+      }
+    }
+  }
+}

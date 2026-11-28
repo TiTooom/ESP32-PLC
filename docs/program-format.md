@@ -79,7 +79,10 @@ are 0.
 ### Blocks
 
 One entry per instance: `typeKey` (u32), `version` (u16), `nameLength` (u8), reserved
-(u8), name padded with zeros to a multiple of 4.
+(u8), name padded with zeros to a multiple of 4. Then, for each STRING pin of the block
+in pin order, the index (u16) of the string variable bound to it, padded with zeros to a
+multiple of 4. Only components have STRING pins; the number of bindings follows from the
+component type.
 
 - Standard block: `typeKey` is its identifier (table below), no name.
 - Component: `typeKey` is the CRC-32 of the component type name, the name is the
@@ -187,6 +190,11 @@ Pins are numbered from 0, inputs first. Behaviour follows IEC 61131-3.
 
 ## Component pins
 
+A STRING pin is not reached by instructions: the program writes and reads the variable
+bound to it. Before a run, the text of that variable is given to the component; the text
+a component returns is copied into the variable, cut to its capacity, before the program.
+A component has at most 2 STRING inputs and 2 STRING outputs.
+
 A component instance has these pins, in this order: its inputs, `execute` (BOOL) if it
 takes commands, its outputs, `busy` and `done` (BOOL) if it takes commands, then `valid`
 (BOOL) and `error` (INT: 0 none, 1 start failed, 2 update failed, 3 timeout: a call ran too long or the service no longer answers, 4 no command from the scan).
@@ -199,9 +207,10 @@ A program is refused, before any use, if:
   data remains after the last section, or a padding or reserved byte is not 0;
 - a count exceeds a limit, or a name or string breaks the rules above;
 - a block is unknown or its version differs;
+- a STRING pin is bound to a string that does not exist;
 - an instruction is unknown, has a non-zero unused operand, or refers to an area, index,
   instance, pin or string that does not exist, writes a read-only area or a pin of the
-  wrong direction, or calls a component;
+  wrong direction, uses a STRING pin, or calls a component;
 - a jump goes backward, to itself or outside the code;
 - the last instruction is not `END`;
 - an instruction is unreachable;

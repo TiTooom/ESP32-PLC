@@ -5,7 +5,7 @@ PLC engine and drivers (PlatformIO project).
 ## Status
 
 - `lib/core/`: engine core, no Arduino code. Tested on a PC only:
-  `pio test -e native` passes (992 tests with the drivers and services). It contains:
+  `pio test -e native` passes (1013 tests with the drivers, services and components). It contains:
   - types, CRC-32, block registry, program validation against
     [docs/program-format.md](../docs/program-format.md), memory image, virtual machine;
   - the nine standard blocks (TON, TOF, TP, CTU, CTD, R_TRIG, F_TRIG, SR, RS);
@@ -23,16 +23,18 @@ PLC engine and drivers (PlatformIO project).
   inputs, outputs on pins and TCA9554 expanders. Tested on a PC.
 - `lib/services/`: [runtime](../docs/runtime.md) logic, no Arduino code: program slots,
   retained variables, crash count and the loop of the station. Tested on a PC.
-- `lib/esp32/`: pins, I2C bus, clock, flash storage, watchdog and tasks of an ESP32.
-  Compiled only.
+- `lib/esp32/`: pins, I2C bus, clock, flash storage, watchdog, tasks and component
+  resources of an ESP32. Compiled only.
+- `components/`: [components](../docs/components.md), one folder each: the template and
+  the SHT3x sensor.
 - `scripts/`: [board profiles](../docs/board-profile.md). `board_profile.py` checks
   their structure, `board_rules.py` their pins, names and references,
   `board_header.py` writes the C++ header of a board, and `pio_board.py` runs all of this
   before a board environment is compiled.
 - `src/main.cpp` builds the station: outputs at rest first, then the stored program, the
-  component tasks (no component yet), the scan task and the supervisor. `loop()` prints
-  the state and the scan time.
-- RAM, measured by compilation only on ESP32-S3: about 135 KB of static internal RAM out
+  component tasks (the published boards declare no component), the scan task and the
+  supervisor. `loop()` prints the state and the scan time.
+- RAM, measured by compilation only on ESP32-S3: about 156 KB of static internal RAM out
   of 320 KB, of which the controller takes about 90 KB.
 - Nothing has been run on a board. `pio run` compiles for the two board environments.
 
@@ -64,5 +66,5 @@ In VS Code, open this folder so the PlatformIO extension detects the project.
 
 `platformio.ini` reads an optional `platformio_local.ini` (ignored by git) through
 `extra_configs`. Use it for settings that stay out of the repository, such as
-`lib_extra_dirs` to add component libraries kept elsewhere. Only an absolute path has
-been tried so far; a relative path has not.
+[private components and board profiles](../docs/components.md#private-components-and-boards).
+Absolute paths have been tried; relative ones have not.

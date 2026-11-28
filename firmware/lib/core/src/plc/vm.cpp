@@ -235,7 +235,8 @@ ExecError blockAccess(const Program& program, Memory& memory, const Instruction&
     const PinDirection direction =
         ins.opcode == Opcode::kSetPin ? PinDirection::kInput : PinDirection::kOutput;
     if (ins.a >= type->pinCount || ins.a >= kMaxPins ||
-        type->pins[ins.a].direction != direction) {
+        type->pins[ins.a].direction != direction ||
+        type->pins[ins.a].type == ValueType::kString) {
         return ExecError::kInternal;
     }
     const ValueType pinType = type->pins[ins.a].type;

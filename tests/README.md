@@ -4,8 +4,8 @@ Tests run on the host, without a board.
 
 ## Board profiles
 
-`profiles/` tests the profile check, the generated C++ header and the environments of
-`platformio.ini` (Python 3.9 or later, standard library only). The header tests compile it
+`profiles/` tests the profile check, the components of a profile, the generated C++
+header and the environments of `platformio.ini` (Python 3.9 or later, standard library only). The header tests compile it
 with `g++` and are reported as skipped without it. From the repository root:
 
 ```sh
@@ -32,6 +32,8 @@ pio test -e native -f test_program_fuzz -v   # one suite, with its output
 | `test_component_groups` | components shared between tasks, long safe states, command timeouts |
 | `test_services_store` | program slots, power cuts, crash count, stall detector |
 | `test_services_runner` | a whole station across restarts and power cycles, retained values |
+| `test_component_text` | STRING pins: bindings in a program, texts to and from a component |
+| `test_component_examples` | the component template and the SHT3x sensor with fake hardware |
 | `test_crc32` | CRC-32 values and chaining |
 | `test_block_registry` | registration limits |
 | `test_program_header` | header, CRC, sizes, truncation, count limits |

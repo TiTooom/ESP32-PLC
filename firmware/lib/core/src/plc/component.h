@@ -1,9 +1,11 @@
 // A component: a piece of hardware or a communication, seen by a program as a block.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include <plc/block.h>
+#include <plc/types.h>
 
 namespace plc {
 
@@ -11,7 +13,7 @@ namespace plc {
 struct ComponentDescriptor {
     const char* type;
     uint16_t version;
-    const PinInfo* pins;  // own pins: inputs then outputs, no STRING
+    const PinInfo* pins;  // own pins: inputs then outputs, kMaxTextPins STRING each way
     uint8_t pinCount;
     uint32_t periodMs;          // between two updates; 0 means 1
     uint32_t maxCallMs;         // longest begin or update; 0 means kDefaultMaxCallMs
@@ -45,6 +47,22 @@ public:
     // start: a new command begins; the component keeps the inputs it needs to finish it.
     // During a command, kBusy: it goes on; kOk: it is done. Otherwise both mean success.
     virtual UpdateStatus update(const int32_t* inputs, int32_t* outputs, bool start) = 0;
+    // The STRING pins, in the order of the descriptor, for those who have some. Their
+    // cells in "inputs" and "outputs" are not used. textInputs comes just before update
+    // (empty texts out of RUN; the capacity is that of the bound variable in RUN, else
+    // kMaxStringCapacity), textOutputs just after a successful one: it gets the
+    // latest texts, may change them, and keeps each one terminated within
+    // kMaxStringCapacity. Both count in the time of the call.
+    virtual void textInputs(const StringSlot* texts, size_t count)
+    {
+        static_cast<void>(texts);
+        static_cast<void>(count);
+    }
+    virtual void textOutputs(StringSlot* texts, size_t count)
+    {
+        static_cast<void>(texts);
+        static_cast<void>(count);
+    }
     // Puts the hardware at rest and abandons any command. Must be safe on a component
     // that is not prepared: it follows every failed begin. A prepared component stays
     // prepared: update may follow without a new begin.

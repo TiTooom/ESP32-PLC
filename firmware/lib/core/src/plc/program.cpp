@@ -256,8 +256,41 @@ LoadResult Program::readBlocks(size_t& offset, const BlockRegistry& blocks,
         blockOffsets_[i] = static_cast<uint16_t>(offset);
         if (component) components_ |= static_cast<uint64_t>(1) << i;
         offset += kBlockEntrySize + padded(nameLength);
+
+        // One string index for each STRING pin, in pin order.
+        size_t texts = 0;
+        for (size_t pin = 0; pin < type->pinCount; ++pin) {
+            if (type->pins[pin].type == ValueType::kString) ++texts;
+        }
+        const size_t length = padded(2 * texts);
+        if (size_ - offset < length) return failure(LoadError::kTruncated, offset);
+        bindingOffsets_[i] = static_cast<uint16_t>(offset);
+        for (size_t text = 0; text < texts; ++text) {
+            if (readU16(data_ + offset + 2 * text) >= counts_.strings) {
+                return failure(LoadError::kBadString, offset + 2 * text);
+            }
+        }
+        for (size_t at = 2 * texts; at < length; ++at) {
+            if (data_[offset + at] != 0) return failure(LoadError::kReserved, offset + at);
+        }
+        offset += length;
     }
     return {};
+}
+
+int Program::boundString(size_t instance, size_t pin) const
+{
+    const BlockType* type = blockType(instance);
+    if (type == nullptr || pin >= type->pinCount || type->pins[pin].type != ValueType::kString) {
+        return -1;
+    }
+    size_t before = 0;
+    for (size_t i = 0; i < pin; ++i) {
+        if (type->pins[i].type == ValueType::kString) ++before;
+    }
+    // Checked again: the buffer may have changed since the load.
+    const uint16_t index = readU16(data_ + bindingOffsets_[instance] + 2 * before);
+    return index < counts_.strings ? index : -1;
 }
 
 LoadResult Program::readStrings(size_t& offset)
@@ -367,7 +400,8 @@ bool Program::pinExists(const Instruction& instruction, PinDirection direction) 
 {
     const BlockType* type = blockType(instruction.b);
     return type != nullptr && instruction.a < type->pinCount &&
-           type->pins[instruction.a].direction == direction;
+           type->pins[instruction.a].direction == direction &&
+           type->pins[instruction.a].type != ValueType::kString;
 }
 
 LoadError Program::checkInstruction(size_t index) const

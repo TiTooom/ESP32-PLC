@@ -14,6 +14,10 @@ bool BlockRegistry::add(const BlockType& type)
         find(type.typeKey) != nullptr) {
         return false;
     }
+    // A STRING pin is bound to a variable: only components have them.
+    for (size_t i = 0; i < type.pinCount; ++i) {
+        if (type.pins[i].type == ValueType::kString) return false;
+    }
     types_[count_] = &type;
     ++count_;
     return true;

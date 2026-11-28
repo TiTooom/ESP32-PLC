@@ -1,0 +1,9 @@
+{
+  "$schema": "../component.schema.json",
+  "standard": 1,
+  "type": "template",
+  "header": "template_component.h",
+  "class": "plc::TemplateComponent",
+  "resources": [{ "name": "output", "kind": "digitalOut", "level": { "parameter": "inverted" } }],
+  "parameters": [{ "name": "inverted", "type": "bool", "default": false }]
+}

@@ -285,14 +285,15 @@ static void test_every_scalar_type_is_accepted()
     TEST_ASSERT_TRUE(bench->add("all", spec));
 }
 
-static void test_string_pins_are_refused()
+static void test_more_text_pins_than_the_limit_are_refused()
 {
+    const auto string = plc::ValueType::kString;
     Spec input;
-    input.inputs = {sim::in("A"), sim::in("TEXT", plc::ValueType::kString)};
-    expectRefused(bench->make(input), "STRING input", __LINE__);
+    input.inputs = {sim::in("A", string), sim::in("B", string), sim::in("C", string)};
+    expectRefused(bench->make(input), "STRING inputs", __LINE__);
     Spec output;
-    output.outputs = {sim::out("TEXT", plc::ValueType::kString)};
-    expectRefused(bench->make(output), "STRING output", __LINE__);
+    output.outputs = {sim::out("A", string), sim::out("B", string), sim::out("C", string)};
+    expectRefused(bench->make(output), "STRING outputs", __LINE__);
 }
 
 static void test_unknown_pin_type_or_direction()
@@ -469,7 +470,7 @@ int main()
     RUN_TEST(test_huge_pin_count);
     RUN_TEST(test_inputs_come_before_outputs);
     RUN_TEST(test_every_scalar_type_is_accepted);
-    RUN_TEST(test_string_pins_are_refused);
+    RUN_TEST(test_more_text_pins_than_the_limit_are_refused);
     RUN_TEST(test_unknown_pin_type_or_direction);
     RUN_TEST(test_period_and_limits_may_be_zero);
     RUN_TEST(test_no_add_after_a_use);

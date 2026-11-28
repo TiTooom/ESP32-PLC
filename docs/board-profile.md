@@ -41,9 +41,14 @@ Before compiling, `firmware/scripts/pio_board.py`:
 3. sets the console of the Arduino core from `console`;
 4. writes `generated_board.h` in the build folder. It defines
    `plc::generated::kBoard`, of the type `plc::BoardProfile` declared in
-   [`plc/board.h`](../firmware/lib/ports/src/plc/board.h).
+   [`plc/board.h`](../firmware/lib/ports/src/plc/board.h), and
+   `plc::generated::addComponents`, which creates the [components](components.md);
+5. names the libraries of those components as dependencies of the project.
 
-The [board drivers](board-drivers.md) use this description.
+`custom_board_profile_dir` and `custom_component_dirs` point to profiles and components
+kept [outside the repository](components.md#private-components-and-boards).
+
+The [board drivers](board-drivers.md) and the components use this description.
 
 To add a board: write its profile, add its environment to `firmware/platformio.ini` and
 run the [profile tests](../tests/README.md).
@@ -62,10 +67,18 @@ A profile is refused when:
   console (ESP32-S3: 19, 20, 43);
 - a pin is used twice, is listed in `reservedPins` and used, or is reserved twice;
 - two inputs, outputs or buttons have names that differ by case at most;
-- two I2C buses, or two expanders, have the same `id`;
+- two buses, or two expanders, have the same `id`;
+- a component uses the I2C bus of an expander, or has the name of an input, output or
+  button;
+- components ask for more than 4 different PWM frequencies;
+- a component has an unknown type, a missing or unknown key, a value or a resource that
+  does not suit its manifest, or a name used twice; there are more serial ports, PWM
+  outputs, pulse trains or counters than the chip has;
+- an output of a component (output pin, PWM, pulses, SPI select, UART transmit) breaks
+  the rules of outputs, or an analog resource is not on pins 1 to 10;
 - an expander names a missing bus, or an output a missing expander;
 - an address is not one the expander can have (TCA9554: `0x20` to `0x27`; TCA9554A:
-  `0x38` to `0x3F`), or two expanders of a bus share it;
+  `0x38` to `0x3F`), or two expanders or components of a bus share it;
 - two outputs drive the same expander channel;
 - `psramMb` 0 and `psramMode` `none` do not go together.
 
@@ -100,6 +113,8 @@ description matches the real board.
 | `outputs` | yes | digital outputs, in the order of `%Q` |
 | `i2cBuses` | no | `id`, `sda`, `scl`, `hz` |
 | `expanders` | no | `id`, `type` (`tca9554`), `bus`, `address` (7 bits, `"0x20"`) |
+| `spiBuses` | no | one bus for components at most: `id`, `sck`, `mosi`, `miso` |
+| `components` | no | 16 at most: `type`, `name`, then the keys of [its manifest](components.md) |
 | `ethernet` | no | `type` (`w5500`), `sck`, `mosi`, `miso`, `cs`, `int`, `reset` if wired, `phyAddress` |
 | `wifi` | no | `true` or `false` |
 | `statusLed` | no | `gpio`, `type` (`rgb`) |

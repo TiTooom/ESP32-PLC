@@ -38,8 +38,8 @@ bool fitsEngine(const BlockType& type);
 // Holds pointers to block types, which must outlive the registry and its programs.
 class BlockRegistry {
 public:
-    // False if the registry is full, the key is taken, a size is out of range or
-    // there is no step function.
+    // False if the registry is full, the key is taken, a size is out of range, a pin
+    // is a STRING or there is no step function.
     bool add(const BlockType& type);
     bool add(const BlockType&&) = delete;  // a temporary would leave a dangling pointer
     const BlockType* find(uint32_t typeKey) const;

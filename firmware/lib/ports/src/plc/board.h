@@ -47,6 +47,13 @@ struct BoardExpander {
     uint8_t address;
 };
 
+// A SPI bus for components.
+struct BoardSpiBus {
+    uint8_t sck;
+    uint8_t mosi;
+    uint8_t miso;
+};
+
 // W5500 on SPI.
 struct BoardEthernet {
     uint8_t sck;
@@ -78,6 +85,8 @@ struct BoardProfile {
     bool buzzerActiveLow;  // the buzzer sounds when its pin is low
     const BoardInput* buttons;
     size_t buttonCount;
+    const BoardSpiBus* spiBuses;
+    size_t spiBusCount;
 };
 
 // The outputs at rest, as expected by ControllerConfig::safeOutputs: values of %Q, not

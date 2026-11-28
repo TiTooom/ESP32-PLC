@@ -39,6 +39,18 @@
         "oneOf": [{ "$ref": "#/$defs/gpioOutput" }, { "$ref": "#/$defs/expanderOutput" }]
       }
     },
+    "spiBuses": {
+      "description": "Buses for components. One at most: the other one serves Ethernet.",
+      "type": "array",
+      "maxItems": 1,
+      "items": { "$ref": "#/$defs/spiBus" }
+    },
+    "components": {
+      "description": "One entry per component; its other keys are those of its manifest.",
+      "type": "array",
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/component" }
+    },
     "ethernet": { "$ref": "#/$defs/ethernet" },
     "wifi": { "type": "boolean" },
     "statusLed": {
@@ -84,7 +96,31 @@
         "id": { "$ref": "#/$defs/id" },
         "sda": { "$ref": "#/$defs/gpio" },
         "scl": { "$ref": "#/$defs/gpio" },
-        "hz": { "type": "integer", "minimum": 10000, "maximum": 1000000 }
+        "hz": {
+          "description": "At least 100000: a transfer must fit in its time limit.",
+          "type": "integer",
+          "minimum": 100000,
+          "maximum": 1000000
+        }
+      }
+    },
+    "spiBus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "sck", "mosi", "miso"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "sck": { "$ref": "#/$defs/gpio" },
+        "mosi": { "$ref": "#/$defs/gpio" },
+        "miso": { "$ref": "#/$defs/gpio" }
+      }
+    },
+    "component": {
+      "type": "object",
+      "required": ["type", "name"],
+      "properties": {
+        "type": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/pointName" }
       }
     },
     "expander": {

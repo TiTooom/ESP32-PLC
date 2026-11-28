@@ -13,6 +13,7 @@ class Chip(NamedTuple):
     consoles: dict  # console kind -> its pins
     strapping: frozenset  # read at power-up
     driven_at_start: frozenset  # driven or pulled by the chip while it starts
+    analog: range  # pins of the converter that works while Wi-Fi is on
 
 
 CHIPS = {
@@ -23,6 +24,7 @@ CHIPS = {
         consoles={"usb": (19, 20), "uart": (43, 44)},
         strapping=frozenset({0, 3, 45, 46}),
         driven_at_start=frozenset({19, 20, 43}),  # native USB, UART0 boot messages
+        analog=range(1, 11),  # ADC1
     ),
 }
 
@@ -32,25 +34,28 @@ EXPANDER_ADDRESSES = {
 }
 
 BUS_PINS = ("sda", "scl")
+SPI_PINS = ("sck", "mosi", "miso")
 ETHERNET_PINS = ("sck", "mosi", "miso", "cs", "int", "reset")
 
 
 def _pin_uses(profile):
-    """Yields (key path, GPIO number) for every pin that the profile uses."""
-    for index, bus in enumerate(profile.get("i2cBuses", [])):
-        for key in BUS_PINS:
-            yield f"i2cBuses[{index}].{key}", bus[key]
-    for group in ("inputs", "outputs", "buttons"):
+    """Yields (key path, GPIO number, role) for every pin that the board uses."""
+    for group, keys in (("i2cBuses", BUS_PINS), ("spiBuses", SPI_PINS)):
+        for index, bus in enumerate(profile.get(group, [])):
+            for key in keys:
+                yield f"{group}[{index}].{key}", bus[key], "bus"
+    for group, role in (("inputs", "input"), ("outputs", "output"), ("buttons", "button")):
         for index, point in enumerate(profile.get(group, [])):
             if "gpio" in point:
-                yield f"{group}[{index}].gpio", point["gpio"]
+                yield f"{group}[{index}].gpio", point["gpio"], role
     ethernet = profile.get("ethernet", {})
     for key in ETHERNET_PINS:
         if key in ethernet:
-            yield f"ethernet.{key}", ethernet[key]
-    for part in ("statusLed", "buzzer"):
-        if part in profile:
-            yield f"{part}.gpio", profile[part]["gpio"]
+            yield f"ethernet.{key}", ethernet[key], "bus"
+    if "statusLed" in profile:
+        yield "statusLed.gpio", profile["statusLed"]["gpio"], "led"
+    if "buzzer" in profile:
+        yield "buzzer.gpio", profile["buzzer"]["gpio"], "buzzer"
 
 
 def _chip_refusal(profile, chip, pin):
@@ -66,19 +71,25 @@ def _chip_refusal(profile, chip, pin):
     return None
 
 
-def _output_refusal(chip, where, pin):
-    """Why this pin cannot drive something, whose level at start-up matters, or None."""
-    if where.startswith("outputs") and pin in chip.strapping:
+def _role_refusal(chip, role, pin):
+    """Why this pin cannot take this role, or None. Roles whose level at start-up
+    matters: "output" and "buzzer"."""
+    if role == "output" and pin in chip.strapping:
         return (
             f"GPIO {pin} is a strapping pin: an output there may be active at start-up, "
             "or change how the board starts"
         )
-    if where.startswith(("outputs", "buzzer")) and pin in chip.driven_at_start:
+    if role in ("output", "buzzer") and pin in chip.driven_at_start:
         return f"GPIO {pin} is driven by the chip at start-up: it cannot be an output"
+    if role == "analog" and pin not in chip.analog:
+        return (
+            f"GPIO {pin} is not an analog pin usable with Wi-Fi "
+            f"({chip.analog.start} to {chip.analog.stop - 1})"
+        )
     return None
 
 
-def _check_pins(profile, errors, warnings):
+def _check_pins(profile, component_pins, errors, warnings):
     chip = CHIPS[profile["chip"]]
     reserved = {}
     for index, entry in enumerate(profile.get("reservedPins", [])):
@@ -91,13 +102,13 @@ def _check_pins(profile, errors, warnings):
             reserved[pin] = (where, entry["reason"])
 
     used = {}
-    for where, pin in _pin_uses(profile):
-        refusal = _chip_refusal(profile, chip, pin) or _output_refusal(chip, where, pin)
+    for where, pin, role in [*_pin_uses(profile), *component_pins]:
+        refusal = _chip_refusal(profile, chip, pin) or _role_refusal(chip, role, pin)
         if refusal:
             errors.append(f"{where}: {refusal}")
         elif pin in reserved:
             errors.append(f"{where}: GPIO {pin} is reserved: {reserved[pin][1]}")
-        elif pin in chip.strapping and not where.startswith("buttons"):
+        elif pin in chip.strapping and role != "button":
             warnings.append(
                 f"{where}: GPIO {pin} is a strapping pin: the level wired to it at "
                 "power-up may change how the board starts"
@@ -123,12 +134,12 @@ def _check_names(profile, errors):
     _check_unique(
         (
             (f"{group}[{index}].name", point["name"].lower(), f"name {point['name']}")
-            for group in ("inputs", "outputs", "buttons")
+            for group in ("inputs", "outputs", "buttons", "components")
             for index, point in enumerate(profile.get(group, []))
         ),
         errors,
     )
-    for group in ("i2cBuses", "expanders"):
+    for group in ("i2cBuses", "spiBuses", "expanders"):
         _check_unique(
             (
                 (f"{group}[{index}].id", entry["id"], f"id {entry['id']}")
@@ -138,7 +149,7 @@ def _check_names(profile, errors):
         )
 
 
-def _check_expanders(profile, errors):
+def _check_expanders(profile, component_addresses, errors):
     buses = {bus["id"] for bus in profile.get("i2cBuses", [])}
     expanders = profile.get("expanders", [])
     for index, expander in enumerate(expanders):
@@ -151,16 +162,26 @@ def _check_expanders(profile, errors):
                 f"{where}.address: a {expander['type']} cannot be at {expander['address']}"
             )
     _check_unique(
-        (
+        [
             (
                 f"expanders[{index}].address",
                 (expander["bus"], int(expander["address"], 16)),
                 f"address {expander['address']}",
             )
             for index, expander in enumerate(expanders)
-        ),
+        ]
+        + list(component_addresses),
         errors,
     )
+
+    # The scan drives the expanders: a component on their bus could make it wait.
+    taken = {expander["bus"] for expander in expanders}
+    for where, (bus, _), _ in component_addresses:
+        if bus in taken:
+            errors.append(
+                f"{where.removesuffix('.address')}.bus: {bus} serves an expander of the "
+                "board: components need another bus"
+            )
 
     names = {expander["id"] for expander in expanders}
     driven = []
@@ -186,13 +207,14 @@ def _check_memory(profile, errors):
         errors.append('memory: no PSRAM means psramMb 0 and psramMode "none", both')
 
 
-def check(profile, file_stem):
-    """Returns (errors, warnings) as readable lines."""
+def check(profile, file_stem, component_pins=(), component_addresses=()):
+    """Returns (errors, warnings) as readable lines. component_pins and
+    component_addresses: what component_rules.resolve found."""
     errors, warnings = [], []
     if profile["id"] != file_stem:
         errors.append(f'id: "{profile["id"]}" differs from the file name "{file_stem}"')
     _check_memory(profile, errors)
     _check_names(profile, errors)
-    _check_expanders(profile, errors)
-    _check_pins(profile, errors, warnings)
+    _check_expanders(profile, component_addresses, errors)
+    _check_pins(profile, component_pins, errors, warnings)
     return errors, warnings

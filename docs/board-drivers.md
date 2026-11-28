@@ -72,8 +72,9 @@ expected at 100 kHz). With one expander, a failure leaves room in a 10 ms scan; 
 expanders on one bus, all changing at once, take several milliseconds.
 
 Logs are turned off where they could be printed from the scan: the Arduino core
-(`CORE_DEBUG_LEVEL=0`) and the I2C driver of ESP-IDF. A bus may serve several tasks: a
-transaction waits for it 4 ms at most, which adds to its own time limit.
+(`CORE_DEBUG_LEVEL=0`) and the I2C driver of ESP-IDF. A bus with an expander is used by
+the scan only (and the supervisor before a restart); other buses may serve several
+components.
 
 ## Not covered yet
 

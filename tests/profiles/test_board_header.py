@@ -13,7 +13,10 @@ from test_board_rules import board
 import board_header
 import board_profile
 
-INCLUDES = (ROOT / "firmware" / "lib" / "core" / "src", ROOT / "firmware" / "lib" / "ports" / "src")
+INCLUDES = (
+    ROOT / "firmware" / "lib" / "core" / "src",
+    ROOT / "firmware" / "lib" / "ports" / "src",
+)
 COMPILER = shutil.which("g++")
 
 # Prints every field of the generated profile, one per line.
@@ -73,6 +76,10 @@ static void dump(const plc::BoardProfile& b)
     std::printf("wifi=%d\nstatusLed=%d\nbuzzer=%d %d\n", b.wifi, b.statusLedGpio, b.buzzerGpio,
                 b.buzzerActiveLow);
     points("buttons", b.buttons, b.buttonCount);
+    std::printf("spiBuses=%zu %d\n", b.spiBusCount, b.spiBuses == nullptr);
+    for (size_t i = 0; i < b.spiBusCount; ++i) {
+        std::printf("spi=%d %d %d\n", b.spiBuses[i].sck, b.spiBuses[i].mosi, b.spiBuses[i].miso);
+    }
     const plc::OutputImage rest = plc::safeOutputImage(b);
     std::printf("rest=");
     for (size_t i = 0; i < plc::kMaxBits; ++i) std::printf("%d", rest.bits[i]);
@@ -143,6 +150,9 @@ def expected_dump(profile):
     buzzer = profile.get("buzzer", {})
     lines.append(f"buzzer={buzzer.get('gpio', -1)} {int(buzzer.get('activeLow', False))}")
     lines += points("buttons")
+    spi = profile.get("spiBuses", [])
+    lines.append(f"spiBuses={len(spi)} {int(not spi)}")
+    lines += [f"spi={x['sck']} {x['mosi']} {x['miso']}" for x in spi]
     rest = "".join(str(int(p.get("safe", False))) for p in outputs).ljust(256, "0")
     lines.append(f"rest={rest} 0")
     return lines
@@ -194,6 +204,7 @@ class Header(Case):
         profile["expanders"].append(
             {"id": "more", "type": "tca9554", "bus": "i2c1", "address": "0x3F"}
         )
+        profile["spiBuses"] = [{"id": "spi0", "sck": 39, "mosi": 40, "miso": 41}]
         self.assertRoundTrip(profile)
 
     def test_board_with_nothing(self):

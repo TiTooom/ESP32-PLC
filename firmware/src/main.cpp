@@ -13,6 +13,7 @@
 #include <plc/controller.h>
 #include <plc/crash_guard.h>
 #include <plc/esp32_hardware.h>
+#include <plc/esp32_resources.h>
 #include <plc/esp32_storage.h>
 #include <plc/esp32_system.h>
 #include <plc/esp32_tasks.h>
@@ -60,6 +61,8 @@ plc::I2cBus* const buses[] = {&firstBus};
 static_assert(kBoard.i2cBusCount <= sizeof(buses) / sizeof(buses[0]),
               "the board has more I2C buses than the chip");
 
+plc::Esp32Resources resources(kBoard, pins, chipBuses,
+                              sizeof(chipBuses) / sizeof(chipBuses[0]));
 plc::BoardIo boardIo(kBoard, pins, buses, kBoard.i2cBusCount, boardClock);
 const plc::OutputImage rest = plc::safeOutputImage(kBoard);
 
@@ -116,6 +119,11 @@ void startStation()
         Serial.println("Storage not available");
     } else if (storage.formatted()) {
         Serial.println("Storage formatted: no program kept");
+    }
+
+    // The components are added before anything uses the host.
+    if (!plc::generated::addComponents(components, resources)) {
+        Serial.println("A component of the board is refused");
     }
 
     static plc::Controller controller(boardClock, boardIo, watchdog, blockRegistry,

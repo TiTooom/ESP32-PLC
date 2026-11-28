@@ -5,11 +5,13 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
+#include <cstddef>
 #include <cstdint>
 
 #include <plc/board.h>
 #include <plc/hardware.h>
 #include <plc/ports.h>
+#include <plc/resources.h>
 
 namespace plc {
 
@@ -36,6 +38,10 @@ public:
 
     bool writeRegister(uint8_t address, uint8_t reg, uint8_t value) override;
     bool readRegister(uint8_t address, uint8_t reg, uint8_t& value) override;
+
+    // One transaction of 1 to kMaxI2cTransfer bytes, for the components.
+    bool write(uint8_t address, const uint8_t* data, size_t size);
+    bool read(uint8_t address, uint8_t* data, size_t size);
 
 private:
     bool lock();

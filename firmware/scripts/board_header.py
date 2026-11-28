@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import board_profile
+import component_rules
 
 HEADER_NAME = "generated_board.h"
 
@@ -29,6 +30,7 @@ class Prepared(NamedTuple):
     include_dir: Path  # holds the generated header
     defines: list  # (name, value) pairs for the compiler
     warnings: list
+    libraries: list  # of the components, which the build must be told to include
 
 
 def _string(text):
@@ -67,14 +69,52 @@ def _output(point, expanders):
     )
 
 
-def render(profile):
-    """The header of a profile that board_profile.check_file accepts."""
+def _components(instances):
+    """The function that builds the components and gives them to the host."""
+    lines = [
+        f"inline constexpr size_t kComponentCount = {len(instances)};",
+        "",
+        "// Builds the components of the board with the resources of the chip and adds",
+        "// them to the host. Once, at start-up. False if one was not added.",
+        "inline bool addComponents(ComponentHost& host, ComponentResources& resources)",
+        "{",
+        "    bool added = true;",
+    ]
+    for index, instance in enumerate(instances):
+        arguments = ", ".join(instance["arguments"])
+        # Braces, so that a component without argument is not read as a function.
+        lines.append(
+            f"    static {instance['manifest']['class']} component{index}{{{arguments}}};"
+        )
+        lines.append(
+            f"    added = host.add({_string(instance['name'])}, component{index}) && added;"
+        )
+    lines.extend(
+        [
+            "    static_cast<void>(host);",
+            "    static_cast<void>(resources);",
+            "    return added;",
+            "}",
+            "",
+        ]
+    )
+    return lines
+
+
+def render(profile, instances=()):
+    """The header of a profile that board_profile.check_file accepts, with the instances
+    that component_rules.resolve found in it."""
+    headers = sorted({instance["manifest"]["header"] for instance in instances})
     lines = [
         f'// Generated at build time from the board profile "{profile["id"]}". Do not edit.',
         "#pragma once",
         "",
         "#include <plc/board.h>",
+        "#include <plc/component_host.h>",
+        "#include <plc/resources.h>",
         "",
+        *[f"#include <{header}>" for header in headers],
+        *([""] if headers else []),
         "namespace plc::generated {",
         "",
     ]
@@ -110,6 +150,11 @@ def render(profile):
         ],
     )
     buttons = array("BoardInput", "kButtons", [_input(p) for p in profile.get("buttons", [])])
+    spi_buses = array(
+        "BoardSpiBus",
+        "kSpiBuses",
+        [f"{b['sck']}, {b['mosi']}, {b['miso']}" for b in profile.get("spiBuses", [])],
+    )
 
     ethernet = "nullptr"
     if "ethernet" in profile:
@@ -142,6 +187,7 @@ def render(profile):
         optional_pin("buzzer"),
         _boolean(profile.get("buzzer", {}).get("activeLow", False)),
         buttons,
+        spi_buses,
     ]
     lines.append("inline constexpr BoardProfile kBoard = {")
     lines.extend(f"    {field}," for field in fields)
@@ -152,6 +198,7 @@ def render(profile):
             "static_assert(kBoard.inputCount <= kMaxBits && kBoard.outputCount <= kMaxBits,",
             '              "the board has more points than the engine");',
             "",
+            *_components(instances),
             "}  // namespace plc::generated",
             "",
         ]
@@ -188,11 +235,20 @@ def board_mismatches(profile, board_get):
     return errors
 
 
-def prepare(profile_id, board_get, build_dir, profiles=board_profile.PROFILES, build_flags=()):
+def prepare(
+    profile_id,
+    board_get,
+    build_dir,
+    profiles=board_profile.PROFILES,
+    build_flags=(),
+    component_dirs=None,
+):
     """Checks the chosen profile against the board and writes its header under build_dir.
 
-    build_flags: those of the environment, as text or a list of texts.
+    build_flags: those of the environment, as text or a list of texts. component_dirs:
+    the folders that hold the components; firmware/components if None.
     """
+    folders = component_dirs or [component_rules.COMPONENTS]
     flags = build_flags if isinstance(build_flags, str) else " ".join(build_flags)
     taken = [name for name in RESERVED_FLAGS if name in flags]
     if taken:
@@ -208,10 +264,15 @@ def prepare(profile_id, board_get, build_dir, profiles=board_profile.PROFILES, b
     path = Path(profiles) / f"{profile_id}.json"
     warnings = []
     try:
-        errors = board_profile.check_file(path, warnings)
+        errors = board_profile.check_file(path, warnings, folders)
         if errors:
             raise BuildError("\n".join(errors))
         profile = board_profile.load_json(path)
+        manifests = component_rules.load_manifests(folders)
+        instances = component_rules.resolve(profile, manifests)[1]
+        libraries = sorted(
+            {component_rules.library_name(instance["manifest"]) for instance in instances}
+        )
     except board_profile.ProfileError as error:
         raise BuildError(str(error)) from error
     errors = board_mismatches(profile, board_get)
@@ -220,7 +281,7 @@ def prepare(profile_id, board_get, build_dir, profiles=board_profile.PROFILES, b
 
     include_dir = Path(build_dir) / "generated"
     header = include_dir / HEADER_NAME
-    content = render(profile).encode("utf-8")
+    content = render(profile, instances).encode("utf-8")
     try:
         # An unchanged header keeps its date: nothing is rebuilt for it.
         if not header.is_file() or header.read_bytes() != content:
@@ -228,4 +289,5 @@ def prepare(profile_id, board_get, build_dir, profiles=board_profile.PROFILES, b
             header.write_bytes(content)
     except OSError as error:
         raise BuildError(f"{header}: cannot be written: {error.strerror}") from error
-    return Prepared(include_dir, list(CONSOLE_DEFINES[profile["console"]]), warnings)
+    defines = list(CONSOLE_DEFINES[profile["console"]])
+    return Prepared(include_dir, defines, warnings, libraries)

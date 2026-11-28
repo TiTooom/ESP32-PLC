@@ -11,6 +11,18 @@ namespace {
 // A component is never called by the virtual machine; its block type still has a step.
 void noStep(void*, int32_t*, uint32_t) {}
 
+// A text of capacity "capacity", with a length within it and terminated.
+void copyText(StringSlot& to, const StringSlot& from, size_t capacity)
+{
+    if (capacity > kMaxStringCapacity) capacity = kMaxStringCapacity;
+    size_t length = from.length;
+    if (length > capacity) length = capacity;
+    std::memmove(to.text, from.text, length);
+    to.text[length] = '\0';
+    to.length = static_cast<uint8_t>(length);
+    to.capacity = static_cast<uint8_t>(capacity);
+}
+
 bool tooLong(uint32_t elapsedUs, uint32_t maxCallMs)
 {
     // In 64 bits: a large limit does not fit in 32 bits once in microseconds.
@@ -34,17 +46,23 @@ bool ComponentHost::descriptorFits(const ComponentDescriptor& descriptor)
     if (descriptor.pinCount != 0 && descriptor.pins == nullptr) return false;
 
     bool outputSeen = false;
+    size_t textInputs = 0;
+    size_t textOutputs = 0;
     for (size_t i = 0; i < descriptor.pinCount; ++i) {
         const PinInfo& pin = descriptor.pins[i];
-        // The scalar types come first: STRING and unknown codes are above them.
-        if (pin.name == nullptr || pin.type > ValueType::kTime) return false;
+        // STRING is the last type: unknown codes are above it.
+        if (pin.name == nullptr || pin.type > ValueType::kString) return false;
+        const size_t text = pin.type == ValueType::kString ? 1 : 0;
         if (pin.direction == PinDirection::kOutput) {
             outputSeen = true;
+            textOutputs += text;
         } else if (pin.direction != PinDirection::kInput || outputSeen) {
             return false;
+        } else {
+            textInputs += text;
         }
     }
-    return true;
+    return textInputs <= kMaxTextPins && textOutputs <= kMaxTextPins;
 }
 
 // Copies the descriptor and builds the block type: own inputs, execute, own outputs,
@@ -65,6 +83,12 @@ void ComponentHost::describe(Slot& slot, const ComponentDescriptor& descriptor)
     }
     slot.inputs = inputs;
     slot.outputs = static_cast<uint8_t>(descriptor.pinCount - inputs);
+    slot.textInputs = 0;
+    slot.textOutputs = 0;
+    for (size_t i = 0; i < descriptor.pinCount; ++i) {
+        if (descriptor.pins[i].type != ValueType::kString) continue;
+        ++(i < inputs ? slot.textInputs : slot.textOutputs);
+    }
 
     uint8_t total = 0;
     const auto append = [&slot, &total](const PinInfo& pin) { slot.pins[total++] = pin; };
@@ -189,6 +213,23 @@ void ComponentHost::bind(const Program& program)
                 slot.cycle.instance = static_cast<int16_t>(instance);
             }
         }
+        size_t from = 0;
+        size_t to = 0;
+        for (size_t k = 0; k < kMaxTextPins; ++k) {
+            slot.cycle.textFrom[k] = -1;
+            slot.cycle.textTo[k] = -1;
+        }
+        if (slot.cycle.instance < 0) continue;
+        for (size_t pin = 0; pin < slot.type.pinCount; ++pin) {
+            if (slot.pins[pin].type != ValueType::kString) continue;
+            const int bound =
+                program.boundString(static_cast<size_t>(slot.cycle.instance), pin);
+            if (slot.pins[pin].direction == PinDirection::kInput) {
+                slot.cycle.textFrom[from++] = static_cast<int16_t>(bound);
+            } else {
+                slot.cycle.textTo[to++] = static_cast<int16_t>(bound);
+            }
+        }
     }
 }
 
@@ -211,9 +252,16 @@ void ComponentHost::watchService(Slot& slot, const Status& status, uint32_t nowM
 }
 
 // Own outputs and status pins of a bound instance.
-void ComponentHost::writePins(Slot& slot, const Status& status, int32_t* pins)
+void ComponentHost::writePins(Slot& slot, const Status& status, Memory& memory)
 {
     CycleSide& cycle = slot.cycle;
+    int32_t* pins = memory.pins[cycle.instance];
+    for (size_t k = 0; k < slot.textOutputs; ++k) {
+        const int16_t bound = cycle.textTo[k];
+        if (bound < 0 || bound >= static_cast<int16_t>(kMaxStrings)) continue;
+        StringSlot& variable = memory.strings[bound];
+        copyText(variable, status.texts[k], variable.capacity);
+    }
     size_t at = slot.inputs + (slot.hasCommand ? 1u : 0u);
     std::memcpy(pins + at, status.outputs, slot.outputs * sizeof(int32_t));
     at += slot.outputs;
@@ -259,16 +307,23 @@ void ComponentHost::beginScan(Memory& memory)
                        status.failures != slot.cycle.failureMark;
         }
         if (slot.cycle.instance >= 0) {
-            writePins(slot, status, memory.pins[slot.cycle.instance]);
+            writePins(slot, status, memory);
         }
     }
     criticalFailure_ = critical;
 }
 
 // Inputs of a driven component, and the rising edge of execute.
-void ComponentHost::readPins(Slot& slot, const int32_t* pins, Orders& orders)
+void ComponentHost::readPins(Slot& slot, const Memory& memory, Orders& orders)
 {
     CycleSide& cycle = slot.cycle;
+    const int32_t* pins = memory.pins[cycle.instance];
+    for (size_t k = 0; k < slot.textInputs; ++k) {
+        const int16_t bound = cycle.textFrom[k];
+        if (bound < 0 || bound >= static_cast<int16_t>(kMaxStrings)) continue;
+        const StringSlot& variable = memory.strings[bound];
+        copyText(orders.texts[k], variable, variable.capacity);
+    }
     std::memcpy(orders.inputs, pins, slot.inputs * sizeof(int32_t));
     if (!slot.hasCommand) return;
     const bool execute = pins[slot.inputs] != 0;
@@ -304,7 +359,7 @@ void ComponentHost::endScan(const Memory& memory, bool running)
         Orders& orders = slot.orders.writeSlot();
         orders = Orders{};
         if (driven) {
-            readPins(slot, memory.pins[cycle.instance], orders);
+            readPins(slot, memory, orders);
         } else {
             cycle.execute = false;
             cycle.doneStale = false;
@@ -401,17 +456,34 @@ void ComponentHost::update(Slot& slot, const Orders& orders, uint32_t nowMs)
     int32_t outputs[kMaxOwnPins];
     std::memcpy(outputs, status.outputs, sizeof(outputs));
 
+    StringSlot textIn[kMaxTextPins] = {};
+    if (orders.running) std::memcpy(textIn, orders.texts, sizeof(textIn));
+    for (StringSlot& text : textIn) {
+        if (!orders.running) text.capacity = kMaxStringCapacity;
+    }
+    StringSlot textOut[kMaxTextPins];
+    std::memcpy(textOut, status.texts, sizeof(textOut));
+    for (StringSlot& text : textOut) text.capacity = kMaxStringCapacity;
+
     slot.service.anchorMs = nowMs;
     const uint32_t startUs = clock_.nowUs();
+    if (slot.textInputs != 0) slot.component->textInputs(textIn, slot.textInputs);
     const UpdateStatus result = slot.component->update(inputs, outputs, start);
+    const bool succeeded = result == UpdateStatus::kOk || result == UpdateStatus::kBusy;
+    if (succeeded && slot.textOutputs != 0) {
+        slot.component->textOutputs(textOut, slot.textOutputs);
+    }
     const bool late = tooLong(clock_.nowUs() - startUs, slot.maxCallMs);
 
-    if (late || (result != UpdateStatus::kOk && result != UpdateStatus::kBusy)) {
+    if (late || !succeeded) {
         fail(slot, late ? ComponentError::kTimeout : ComponentError::kUpdateFailed);
         slot.component->safeState();
         return;
     }
     std::memcpy(status.outputs, outputs, sizeof(outputs));
+    for (size_t k = 0; k < kMaxTextPins; ++k) {
+        copyText(status.texts[k], textOut[k], kMaxStringCapacity);
+    }
     status.valid = true;
     status.error = ComponentError::kNone;
     if (status.busy && result == UpdateStatus::kOk) {
