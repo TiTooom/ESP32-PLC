@@ -281,6 +281,31 @@ describe("editor", () => {
     assert.deepEqual(edited.project.variables, []);
   });
 
+  test("a variable is opened to the outside, an input to reading only", () => {
+    const { edited } = editor();
+    variable(edited, "a", { type: "INT" });
+    edited.changeVariable(0, { access: "readwrite" });
+    assert.deepEqual(edited.project.variables[0], { name: "a", type: "INT", access: "readwrite" });
+    // What becomes an input can only be read.
+    edited.changeVariable(0, { address: "%IW0" });
+    assert.deepEqual(edited.project.variables[0], {
+      name: "a",
+      type: "INT",
+      address: "%IW0",
+      access: "read",
+    });
+    const bound = edited.project;
+    edited.changeVariable(0, { access: "readwrite" });
+    assert.equal(edited.refused, "badAccess");
+    assert.equal(edited.project, bound);
+    // Closed is what a variable is without a word.
+    edited.changeVariable(0, { access: "internal" });
+    assert.deepEqual(edited.project.variables[0], { name: "a", type: "INT", address: "%IW0" });
+    edited.changeVariable(0, { access: "read", address: "%QW0" });
+    edited.changeVariable(0, { access: "readwrite" });
+    assert.equal(edited.project.variables[0]!.access, "readwrite");
+  });
+
   test("networks are added after the selected one, moved and removed", () => {
     const { edited } = editor();
     const comment = (index: number) => network(edited, index).comment;

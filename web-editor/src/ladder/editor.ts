@@ -588,9 +588,13 @@ export class Editor {
       return this.refuse("badAddress");
     }
     const next: Record<string, unknown> = { ...former, ...patch };
-    for (const key of ["address", "initial", "retain", "comment"]) {
+    for (const key of ["address", "initial", "retain", "access", "comment"]) {
       const value = next[key];
-      const empty = value === undefined || value === "" || (key === "retain" && !value);
+      const empty =
+        value === undefined ||
+        value === "" ||
+        (key === "retain" && !value) ||
+        (key === "access" && value === "internal");
       if (key in next && empty) delete next[key];
     }
     // A point of the board has the type of its area, and no value of its own.
@@ -603,6 +607,12 @@ export class Editor {
       }
     } else if (retyped) {
       if (!fits(next.initial as Operand | undefined, patch.type!)) delete next.initial;
+    }
+    // An input of the board can only be read from outside.
+    const input = typeof next.address === "string" && /^%I/.test(next.address);
+    if (input && next.access === "readwrite") {
+      if (patch.access === "readwrite") return this.refuse("badAccess");
+      next.access = "read";
     }
     const changed = next as unknown as Variable;
     let renamed = false;

@@ -65,6 +65,7 @@ bool Runner::loadStored(ProgramStore::Which which, StartReport& report)
 bool Runner::cycle()
 {
     const State before = controller_.state();
+    if (exchange_ != nullptr) exchange_->beforeScan(controller_);
     controller_.scan();
     beats_.fetch_add(1, std::memory_order_relaxed);
     const bool running = controller_.state() == State::kRun;
@@ -72,6 +73,7 @@ bool Runner::cycle()
 
     const uint32_t nowMs = clock_.nowMs();
     if (observer_ != nullptr) observer_->observe(controller_.memory(), nowMs);
+    if (exchange_ != nullptr) exchange_->afterScan(controller_, nowMs);
     // Unsigned differences: correct when the counter wraps.
     const bool due = persistDue_ && !running &&
                      (!persistFailed_ || nowMs - failedMs_ >= kPersistRetryMs);

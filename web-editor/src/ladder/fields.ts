@@ -32,7 +32,7 @@ export function select(
   name: string,
   value: string,
   label: string,
-  options: [value: string, shown: string][],
+  options: [value: string, shown: string, closed?: boolean][],
   chosen: (value: string) => void,
   disabled = false,
 ): HTMLSelectElement {
@@ -45,8 +45,8 @@ export function select(
       value,
       onchange: (event: Event) => chosen((event.target as HTMLSelectElement).value),
     },
-    ...options.map(([option, shown]) =>
-      h("option", { value: option, selected: option === value }, shown),
+    ...options.map(([option, shown, closed]) =>
+      h("option", { value: option, selected: option === value, disabled: closed === true }, shown),
     ),
   );
 }

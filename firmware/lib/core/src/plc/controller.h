@@ -140,7 +140,13 @@ public:
     uint32_t faultCount() const { return faultCount_; }
     Fault lastFault() const { return lastFault_; }
     const Memory& memory() const { return memory_; }
+    // The current program, invalid without one. Same task as scan.
+    const Program& program() const { return programs_[active_]; }
     bool hasProgram() const { return programs_[active_].valid(); }
+    // Writes a variable that its symbol opens to outside writing, during a run. False,
+    // with nothing changed, for any other symbol, a value that does not fit its type, or
+    // out of run: a start would erase it. Same task as scan, between two cycles.
+    bool writeSymbol(size_t symbol, int32_t value);
     // The check of the binary of the current program; 0 without one. Same task as scan.
     uint32_t programCrc() const { return hasProgram() ? programs_[active_].crc() : 0; }
     // Worst-case duration of one run of the current program; 0 without a program.

@@ -1,5 +1,5 @@
 // The page of the variables.
-import type { Operand, Variable, VariableType } from "../model/project.ts";
+import type { Access, Operand, Variable, VariableType } from "../model/project.ts";
 import { helpButton } from "../ui/help.ts";
 import type { TextKey } from "../ui/text.ts";
 import { h } from "./dom.ts";
@@ -19,11 +19,20 @@ function initialOf(typed: string, type: VariableType): Operand | undefined {
 }
 
 export function variables(say: Words, editor: Editor): HTMLElement {
-  const heads: TextKey[] = ["name", "type", "address", "initial", "retain", "comment"];
+  const heads: TextKey[] = [
+    "name",
+    "type",
+    "address",
+    "initial",
+    "retain",
+    "access",
+    "comment",
+  ];
   const row = (variable: Variable, i: number) => {
     const change = (patch: Partial<Variable>) => editor.changeVariable(i, patch);
     const addressed = variable.address !== undefined;
     const initial = variable.initial === undefined ? "" : String(variable.initial);
+    const input = variable.address?.startsWith("%I") === true;
     const cells = [
       field("v-name", variable.name, say("name"), (v) => change({ name: v.trim() })),
       select(
@@ -51,6 +60,17 @@ export function variables(say: Words, editor: Editor): HTMLElement {
         say("retain"),
         (retain) => change({ retain }),
         addressed,
+      ),
+      select(
+        "v-access",
+        variable.access ?? "internal",
+        say("access"),
+        [
+          ["internal", say("accessNone")],
+          ["read", say("accessRead")],
+          ["readwrite", say("accessWrite"), input],
+        ],
+        (access) => change({ access: access as Access }),
       ),
       field(
         "v-comment",

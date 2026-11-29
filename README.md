@@ -142,8 +142,13 @@ a board**.
 Simulation: the program shown in the editor runs in the browser, without the board, with
 inputs to click. Compared with the engine in the tests.
 
+Variables can be opened to the network, read only or read and write, and the engine
+exchanges their values with a service between two cycles
+([the runtime](docs/runtime.md#variables-shared-with-a-network-service)). No service uses
+it yet.
+
 Not implemented yet: components in the editor, export and import of boxes,
-forcing, network values, OPC UA, Modbus.
+forcing, OPC UA, Modbus.
 
 ### Scan cycle
 

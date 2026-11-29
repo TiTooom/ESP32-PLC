@@ -11,6 +11,10 @@ one fills the middle; what is wrong is listed below and marked on the drawing.
 The drawings take the width of the page: in ladder the coils stand at its right; a
 narrow chart is drawn larger, in its middle.
 
+The page of the **variables** gives each its name, type, address on the board, initial
+value, retention, and what the network may do with it: hidden (the default), read, or
+read and write (not for an input). No network service uses that last choice yet.
+
 A project holds as many programs as wanted, each doing its own job; none is a main one.
 All run at each scan, **from the first to the last**, and the last write of a variable
 wins. The program shown in the list can be renamed, moved earlier or later, and removed.
@@ -129,8 +133,8 @@ The page of the board holds its state and warnings, the network settings, the au
 start (confirmed) and the change of password. Leaving it, by a logout or an end of the
 session, empties every field and drops every question.
 
-Not yet: moving an element by dragging it, components of a board, STRING, the outside
-access of a variable, forcing, export and import of a file. Large programs get slow: about
+Not yet: moving an element by dragging it, components of a board, STRING, forcing,
+export and import of a file. Large programs get slow: about
 0.3 s for each action with 500 networks on a PC. Tablets have not been tried.
 
 ## What exists

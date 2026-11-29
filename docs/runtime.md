@@ -69,6 +69,35 @@ through a mailbox (`plc/scan_mailbox.h`): one job at a time, done between two cy
 
 The logic is tested on a PC.
 
+## Variables shared with a network service
+
+A variable of a program is hidden from the network unless its
+[`access`](project-format.md#variables) says otherwise. For those that are open, the
+scan task serves a network service without lock nor wait (`plc/exchange.h`):
+
+- every 50 ms, and at once when the program or the run state changes or a write has
+  been taken, it copies their values after a cycle;
+- it gives their names and types when asked: at once for a new program, else once every
+  50 ms at most;
+- it applies what the service wants written **between two cycles**, before the next one:
+  32 writes can wait, a write beyond that is refused at once. The next values tell for
+  each write whether it was applied or refused.
+
+A write is applied only **during a run**, to a variable open to writing, for the program
+it was meant for, with a value that fits the type (a REAL must be a finite number). Any
+other one changes nothing: out of run it would be erased by the next start anyway. A
+write that still waited when the service was turned off is refused too.
+
+**A written value is used like any other.** A write into an output of the board drives
+it, until the program writes over it. A variable that bounds a loop or divides can stop
+the board in fault if the network gives it a bad value: open to writing only what may be
+any value of its type. Texts are not shared. The service is off unless turned on, and
+then costs the cycle nothing.
+
+**No network service uses this yet**: it is the ground of the OPC UA server. Tested on a
+PC. Its cost comes after the scan and is **not counted** in the scan time nor in the
+worst case; it has not been measured on a board.
+
 ## Restarts and faults
 
 | Cause | At the next start |

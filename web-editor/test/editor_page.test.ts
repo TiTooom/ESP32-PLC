@@ -122,6 +122,21 @@ describe("ladder editor in a browser", { skip: missing }, () => {
     assert.equal(await tab.read(`document.querySelector('${cell(0, "v-type")}').disabled`), true);
   });
 
+  test("a variable is shared with the outside from its row", async () => {
+    const options = (row: number) =>
+      tab.read(
+        `[...document.querySelector('${cell(row, "v-access")}').options]` +
+          `.map((o) => o.value + (o.disabled ? "-" : ""))`,
+      );
+    // An input cannot be written.
+    assert.deepEqual(await options(0), ["internal", "read", "readwrite-"]);
+    assert.deepEqual(await options(2), ["internal", "read", "readwrite"]);
+    await choose(cell(2, "v-access"), "readwrite");
+    assert.equal((await draft()).variables[2].access, "readwrite");
+    await choose(cell(2, "v-access"), "internal");
+    assert.equal("access" in (await draft()).variables[2], false);
+  });
+
   test("a tool shows where it may go; the name is typed on the element", async () => {
     await tab.click(`[data-program="0"]`);
     await tab.click(tool("contact"));

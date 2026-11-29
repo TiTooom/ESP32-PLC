@@ -1,6 +1,7 @@
 #include <plc/controller.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include <plc/component_host.h>
@@ -18,6 +19,24 @@ constexpr uint8_t kMaxPercent = 100;
 void saturatingIncrement(uint32_t& count)
 {
     if (count != UINT32_MAX) ++count;
+}
+
+// True if the cell of a variable of this type may hold the value.
+bool fits(ValueType type, int32_t value)
+{
+    switch (type) {
+        case ValueType::kBool: return value == 0 || value == 1;
+        case ValueType::kInt: return value >= INT16_MIN && value <= INT16_MAX;
+        case ValueType::kDint: return true;
+        case ValueType::kReal: {
+            float real = 0.0f;
+            std::memcpy(&real, &value, sizeof(real));
+            return std::isfinite(real);
+        }
+        case ValueType::kTime: return value >= 0;
+        case ValueType::kString: break;  // a text has no cell
+    }
+    return false;
 }
 
 }  // namespace
@@ -79,6 +98,25 @@ LoadResult Controller::load(const uint8_t* data, size_t size)
     // A run asked before this point was not meant for this program.
     requests_.fetch_and(~kRunRequest, std::memory_order_acq_rel);
     return result;
+}
+
+bool Controller::writeSymbol(size_t symbol, int32_t value)
+{
+    const Program& program = programs_[active_];
+    if (state_ != State::kRun || symbol >= program.symbolCount()) return false;
+    // The load checked the area, the type and the index of every symbol.
+    const SymbolInfo info = program.symbol(symbol);
+    if (info.access != Access::kReadWrite || !fits(info.type, value)) return false;
+    switch (info.area) {
+        case Area::kQ: memory_.output.bits[info.index] = static_cast<uint8_t>(value); break;
+        case Area::kM: memory_.memoryBits[info.index] = static_cast<uint8_t>(value); break;
+        case Area::kQW: memory_.output.words[info.index] = static_cast<int16_t>(value); break;
+        case Area::kD: memory_.data[info.index] = value; break;
+        case Area::kI:
+        case Area::kIW:
+        case Area::kS: return false;
+    }
+    return true;
 }
 
 // The run of the program and, with retained variables, their copy.

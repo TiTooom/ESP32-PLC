@@ -135,6 +135,11 @@ const en: Record<Topic, HelpPage> = {
         ["Address", "%I0 is the first input of the board, %Q0 its first output"],
         ["Initial value", "value when the program starts; none for an address"],
         ["Retained", "kept through a stop and a restart"],
+        [
+          "From the network",
+          "what a network service may do with it: hidden unless chosen. Written from " +
+            "the network, an output drives the board, and a bad value can stop it in fault",
+        ],
       ],
       "After a power cut during a run, retained values are those of the last stop. A " +
         "changed program starts again from its initial values.",
@@ -510,6 +515,12 @@ const fr: Record<Topic, HelpPage> = {
         ["Adresse", "%I0 est la première entrée de la carte, %Q0 sa première sortie"],
         ["Valeur initiale", "valeur au démarrage du programme ; aucune pour une adresse"],
         ["Rémanente", "gardée à travers un arrêt et un redémarrage"],
+        [
+          "Depuis le réseau",
+          "ce qu’un service réseau peut en faire : cachée sans choix. Écrite par le " +
+            "réseau, une sortie pilote la carte, et une mauvaise valeur peut la mettre " +
+            "en défaut",
+        ],
       ],
       "Après une coupure de courant en marche, les valeurs rémanentes sont celles du " +
         "dernier arrêt. Un programme modifié repart de ses valeurs initiales.",

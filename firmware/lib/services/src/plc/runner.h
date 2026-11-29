@@ -7,6 +7,7 @@
 
 #include <plc/controller.h>
 #include <plc/crash_guard.h>
+#include <plc/exchange.h>
 #include <plc/live_values.h>
 #include <plc/port_interfaces.h>
 #include <plc/program.h>
@@ -36,17 +37,19 @@ class Runner final : public ScanLoop {
 public:
     // Everything must outlive the runner. The controller must use the keeper as its
     // retain link. Without a mailbox, no other task can hand work to the cycle; the
-    // observer sees the memory after each scan.
+    // observer sees the memory after each scan; the exchange serves a network service
+    // around it.
     Runner(Controller& controller, ProgramStore& store, RetainKeeper& retain,
            CrashGuard& guard, Clock& clock, ScanMailbox* mailbox = nullptr,
-           ScanObserver* observer = nullptr)
+           ScanObserver* observer = nullptr, ScanExchange* exchange = nullptr)
         : controller_(controller),
           store_(store),
           retain_(retain),
           guard_(guard),
           clock_(clock),
           mailbox_(mailbox),
-          observer_(observer)
+          observer_(observer),
+          exchange_(exchange)
     {
     }
 
@@ -80,6 +83,7 @@ private:
     Clock& clock_;
     ScanMailbox* const mailbox_;
     ScanObserver* const observer_;
+    ScanExchange* const exchange_;
 
     std::atomic<uint32_t> beats_{0};
     uint32_t startedMs_ = 0;
