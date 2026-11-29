@@ -59,17 +59,16 @@ export type Statement = Place &
     | { kind: "break" }
     | { kind: "continue" }
     | { kind: "if"; test: Expression; yes: Statement[]; no: Statement[] }
+    // test null: always true.
     | {
         kind: "for";
-        type: "int" | "dint";
-        name: string;
-        from: Expression;
-        compare: "<" | "<=" | ">" | ">=";
-        limit: Expression;
-        step: Expression; // added to the variable
-        negated: boolean; // the step is taken away instead
+        init: Statement | null;
+        test: Expression | null;
+        step: Statement | null;
         body: Statement[];
       }
+    // after: the test comes after the body, as in "do ... while".
+    | { kind: "while"; test: Expression; body: Statement[]; after: boolean }
     | { kind: "block"; body: Statement[] }
   );
 
@@ -91,9 +90,9 @@ interface Token extends Place {
 const kTypes: readonly string[] = ["bool", "int", "dint", "real", "float", "time"];
 // Words of C that the language does not have.
 const kUnsupported =
-  /^(while|do|return|goto|void|struct|union|enum|typedef|sizeof|double|char|long|short|signed|unsigned|static)$/;
+  /^(return|goto|void|struct|union|enum|typedef|sizeof|double|char|long|short|signed|unsigned|static)$/;
 const kKeywords =
-  /^(if|else|for|switch|case|default|break|continue|const|true|false|bool|int|dint|real|float|time)$/;
+  /^(if|else|for|while|do|switch|case|default|break|continue|const|true|false|bool|int|dint|real|float|time)$/;
 const typeNamed = (word: string) => (word === "float" ? "real" : word) as BoxType;
 
 // True for a name that code may give to a pin or a local value.
@@ -108,6 +107,7 @@ const kToken =
   /(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*(?:([A-Za-z_][A-Za-z0-9_]*)|((?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[eE][-+][0-9]+[fF]?|(?:[0-9]|\.[0-9])[0-9A-Za-z_]*(?:\.[0-9A-Za-z_]*)*)|(\/\*)|(\|\||&&|==|!=|<=|>=|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|[-+*/%<>=!?:;,(){}])|(\S))?/y;
 
 const kHex = /^0[xX][0-9A-Fa-f]+$/;
+const kOctal = /^0[0-7]+$/;
 // A number with a point or an exponent, which may end with an "f".
 const kFraction =
   /^(?:(?:[0-9]+\.[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|[0-9]+[eE][-+]?[0-9]+)[fF]?$/;
@@ -240,14 +240,23 @@ class Reader {
     }
     if (this.accept(";")) return { ...at, kind: "block", body: [] };
     if (this.accept("if")) {
-      this.expect("(");
-      const test = this.expression();
-      this.expect(")");
+      const test = this.condition();
       const yes = this.body();
       const no = this.accept("else") ? this.body() : [];
       return { ...at, kind: "if", test, yes, no };
     }
     if (this.accept("for")) return this.loop(at);
+    if (this.accept("while")) {
+      const test = this.condition();
+      return { ...at, kind: "while", test, body: this.body(), after: false };
+    }
+    if (this.accept("do")) {
+      const body = this.body();
+      this.expect("while");
+      const test = this.condition();
+      this.expect(";");
+      return { ...at, kind: "while", test, body, after: true };
+    }
     if (this.accept("switch")) return this.choice(at);
     if (token.text === "break" || token.text === "continue") {
       this.next++;
@@ -261,6 +270,13 @@ class Reader {
     const found = this.simple(at);
     this.expect(";");
     return found;
+  }
+
+  private condition(): Expression {
+    this.expect("(");
+    const test = this.expression();
+    this.expect(")");
+    return test;
   }
 
   // int a, b = 2; after "const" if constant, which asks for each value.
@@ -326,44 +342,29 @@ class Reader {
     return { ...at, kind: "assign", name, op, value: this.expression() };
   }
 
-  // for (int i = a; i < b; i++): the only form of loop.
+  // for (init; test; step), each part of which may be left out.
   private loop(at: Place): Statement {
     this.expect("(");
-    const type = this.take();
-    if (type.text !== "int" && type.text !== "dint") this.fail(type);
-    const name = this.name().text;
-    this.expect("=");
-    const from = this.expression();
-    this.expect(";");
-    const same = () => {
-      const token = this.take();
-      if (token.text !== name) this.fail(token);
+    const place = () => {
+      const { line, column } = this.peek();
+      return { line, column };
     };
-    same();
-    const compare = this.take();
-    if (!["<", "<=", ">", ">="].includes(compare.text)) this.fail(compare);
-    const limit = this.expression();
+    let init: Statement | null = null;
+    if (!this.accept(";")) {
+      const start = place();
+      const constant = this.accept("const");
+      if (constant || kTypes.includes(this.peek().text)) {
+        init = this.declaration(start, constant);
+      } else {
+        init = this.simple(start);
+        this.expect(";");
+      }
+    }
+    const test = this.peek().text === ";" ? null : this.expression();
     this.expect(";");
-    const prefix = this.peek().text === "++" || this.peek().text === "--";
-    const first = prefix ? this.take() : null;
-    same();
-    const sign = first ?? this.take();
-    let step: Expression = { ...at, kind: "number", value: 1, fraction: false };
-    if (sign.text === "+=" || sign.text === "-=") step = this.expression();
-    else if (sign.text !== "++" && sign.text !== "--") this.fail(sign);
+    const step = this.peek().text === ")" ? null : this.simple(place());
     this.expect(")");
-    return {
-      ...at,
-      kind: "for",
-      type: type.text as "int" | "dint",
-      name,
-      from,
-      compare: compare.text as "<" | "<=" | ">" | ">=",
-      limit,
-      step,
-      negated: sign.text === "--" || sign.text === "-=",
-      body: this.body(),
-    };
+    return { ...at, kind: "for", init, test, step, body: this.body() };
   }
 
   private expression(): Expression {
@@ -427,8 +428,12 @@ class Reader {
     }
     if (token.kind === "number") {
       const fraction = kFraction.test(text);
-      if (fraction || kHex.test(text) || /^[0-9]+$/.test(text)) {
-        const value = Number(fraction ? text.replace(/[fF]$/, "") : text);
+      const octal = kOctal.test(text);
+      // A whole number that starts with 0 is in base eight, as in C.
+      if (fraction || octal || kHex.test(text) || /^(0|[1-9][0-9]*)$/.test(text)) {
+        const value = octal
+          ? Number.parseInt(text, 8)
+          : Number(fraction ? text.replace(/[fF]$/, "") : text);
         const held = fraction
           ? Number.isFinite(Math.fround(value))
           : value <= 2147483647;

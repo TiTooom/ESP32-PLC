@@ -82,6 +82,7 @@ export function computes(
   inputs: [VariableType, string, number][],
   outputs: [VariableType, string][],
   expected: Record<string, number>,
+  loopLimit?: number,
 ): void {
   const pins = [
     ...inputs.map(([type, name]) => pin("in", type, name)),
@@ -104,8 +105,10 @@ export function computes(
   const power: Element =
     firstBool === undefined ? wire : { kind: "contact", operand: `_${firstBool}` };
   if (firstBool !== undefined) delete wired[firstBool];
+  const held = box("F", "function", pins, code);
+  if (loopLimit !== undefined) held.loopLimit = loopLimit;
   const source = project(
-    [box("F", "function", pins, code)],
+    [held],
     variables,
     ladder({
       logic: { kind: "series", items: [power, call("F", "f", wired)] },

@@ -30,6 +30,7 @@ export const isChartTool = (tool: string): tool is ChartTool =>
 
 const kAround = 28; // of a drawing in its page
 const kLargest = 1.5; // a chart is not drawn larger than this
+const kForm = 264; // the width of a form
 
 // What the view of the editor holds for a chart, and what it is asked.
 export interface ChartScreen {
@@ -120,6 +121,9 @@ export function chartSection(
   // A chart narrower than the page is drawn larger.
   const fitting = (screen.room - kAround) / drawing.width;
   const scale = Math.min(Math.max(fitting, 1), kLargest);
+  // A form by the right end goes no further than the page, or than a wider drawing.
+  const shown = drawing.width * scale;
+  const furthest = Math.max(shown, (screen.room - kAround + shown) / 2) - kForm;
   const marks = {
     selected: (path: ChartPath) => pathText(path) === selected,
     wrong: (path: ChartPath) => wrong.has(pathText(path)),
@@ -144,7 +148,7 @@ export function chartSection(
               say,
               editor,
               {
-                x: box.x * scale,
+                x: Math.max(0, Math.min(box.x * scale, furthest)),
                 y: (box.y + box.h) * scale + 4,
                 key: screen.editing!,
               },

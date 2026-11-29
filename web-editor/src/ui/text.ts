@@ -20,6 +20,7 @@ const en = {
   atLine: "line {line}, column {column}",
   boxPlace: "{name}, line {line}",
   indentCode: "Indent the code",
+  loopLimit: "Loop limit",
   bench: "Test bench",
   benchActive: "Activated",
   actionCall: "Run a code box",
@@ -36,6 +37,7 @@ const en = {
   simFault: "Fault: {code}. Restart to go on.",
   simRefused: "This program cannot be simulated.",
   faultDivision: "division by zero",
+  faultLoop: "a loop passed its limit",
   faultReal: "invalid number",
   faultInternal: "internal error",
   helpClose: "Close",
@@ -166,6 +168,9 @@ const en = {
   notStarted: "The board did not start.",
   stillFault: "The fault is still there.",
   programRefused: "The board refuses the program",
+  programSlow:
+    "The board refuses the program: at worst it would not fit the scan period. Lower " +
+    "the loop limit of the code boxes, or shorten the program",
   projectNotSaved:
     "The program is on the board, but not its source: transfer again before leaving.",
   transferred: "Transferred. The program of the board is stopped: start it when ready.",
@@ -279,6 +284,7 @@ const fr: Record<TextKey, string> = {
   atLine: "ligne {line}, colonne {column}",
   boxPlace: "{name}, ligne {line}",
   indentCode: "Indenter le code",
+  loopLimit: "Limite des boucles",
   bench: "Banc d’essai",
   benchActive: "Activée",
   actionCall: "Lancer une boîte de code",
@@ -295,6 +301,7 @@ const fr: Record<TextKey, string> = {
   simFault: "Défaut : {code}. Recommencez pour continuer.",
   simRefused: "Ce programme ne peut pas être simulé.",
   faultDivision: "division par zéro",
+  faultLoop: "une boucle a dépassé sa limite",
   faultReal: "nombre invalide",
   faultInternal: "erreur interne",
   helpClose: "Fermer",
@@ -427,6 +434,9 @@ const fr: Record<TextKey, string> = {
   notStarted: "La carte n'a pas démarré.",
   stillFault: "Le défaut est toujours là.",
   programRefused: "La carte refuse le programme",
+  programSlow:
+    "La carte refuse le programme : au pire il ne tient pas dans le cycle. Baissez la " +
+    "limite des boucles des boîtes de code, ou raccourcissez le programme",
   projectNotSaved:
     "Le programme est sur la carte, mais pas sa source : retransférez avant de partir.",
   transferred: "Transféré. Le programme de la carte est arrêté : démarrez-le quand vous voulez.",
@@ -548,7 +558,8 @@ const enErrors: Record<ErrorCode, string> = {
   conflictingAction: "A target cannot be both held by steps and set or reset.",
   badCondition: "The condition is missing or cannot be read.",
   badSyntax: "This cannot be read.",
-  badLoop: "A loop needs constant bounds, must end, and turns 1000 times at most.",
+  badLoop: "This loop with constant bounds never ends, or turns more than 1000 times.",
+  badLimit: "A loop limit is a whole number from 1 to 10000.",
   badSwitch: "A case needs its own constant whole value, and there is one default at most.",
   badBreak: "break goes inside a loop or a switch, continue inside a loop.",
   badCall: "This function does not take that many values.",
@@ -601,7 +612,8 @@ const frErrors: Record<ErrorCode, string> = {
   conflictingAction: "Une sortie ne peut pas être à la fois tenue par des étapes et mise à 1 ou à 0.",
   badCondition: "La réceptivité est absente ou illisible.",
   badSyntax: "Ceci ne peut pas être lu.",
-  badLoop: "Une boucle veut des bornes constantes, doit finir, et fait 1000 tours au plus.",
+  badLoop: "Cette boucle à bornes constantes ne finit jamais, ou dépasse 1000 tours.",
+  badLimit: "Une limite de boucle est un nombre entier de 1 à 10000.",
   badSwitch: "Chaque case veut sa propre valeur entière constante, avec un default au plus.",
   badBreak: "break va dans une boucle ou un switch, continue dans une boucle.",
   badCall: "Cette fonction ne prend pas ce nombre de valeurs.",

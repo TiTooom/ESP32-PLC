@@ -15,7 +15,12 @@ import { flatten } from "../compiler/grafcet.ts";
 import { nodeIn, putTool, removeFrom, replaceIn } from "../grafcet/edit.ts";
 import type { ChartNode, ChartPath, ChartTool, Target } from "../grafcet/edit.ts";
 import { renameInCondition, stepOf } from "../model/condition.ts";
-import { isName, networksOf, parseAddress } from "../model/project.ts";
+import {
+  isName,
+  kLoopLimit,
+  networksOf,
+  parseAddress,
+} from "../model/project.ts";
 import type {
   Block,
   BoxPin,
@@ -33,7 +38,7 @@ import type {
   Variable,
   VariableType,
 } from "../model/project.ts";
-import { checkShape } from "../model/project_check.ts";
+import { checkShape, isLoopLimit } from "../model/project_check.ts";
 import type { ErrorCode, ProjectError } from "../model/project_check.ts";
 import { emptyChart, emptyNetwork, emptyProgram } from "./draft.ts";
 import { addOutput, extend, insert, nodeAt, remove, replace } from "./edit.ts";
@@ -413,6 +418,11 @@ export class Editor {
     const former = this.project.boxes?.[index];
     if (former === undefined) return;
     const next: CodeBox = { ...former, ...patch };
+    if (next.loopLimit !== undefined && !isLoopLimit(next.loopLimit)) {
+      return this.refuse("badLimit");
+    }
+    // The usual limit is left out of the project.
+    if (next.loopLimit === kLoopLimit) delete next.loopLimit;
     if (next.kind === "function" && next.pins.some((pin) => pin.direction === "memory")) {
       return this.refuse("hasMemory");
     }

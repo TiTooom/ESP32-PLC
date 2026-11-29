@@ -7,7 +7,17 @@ import { startBoard } from "./board.ts";
 import type { Board } from "./board.ts";
 import { browserPath, startBrowser } from "./browser.ts";
 import type { Tab } from "./browser.ts";
-import { during, first, grafcet, jump, output, projectOf, when } from "./charts.ts";
+import {
+  choice,
+  during,
+  first,
+  grafcet,
+  jump,
+  output,
+  projectOf,
+  step,
+  when,
+} from "./charts.ts";
 import { compilerFound } from "./engine.ts";
 
 const missing = (!compilerFound && "g++ not found") || (!browserPath && "no browser found");
@@ -28,6 +38,20 @@ const project = {
       ],
     },
     grafcet("Cycle", first(0, during("Lamp")), when("TRUE"), jump(0)),
+    // Wider than the page.
+    grafcet(
+      "Wide",
+      first(100),
+      when("TRUE"),
+      choice(
+        ...Array.from({ length: 14 }, (_, i) => [
+          when("TRUE"),
+          step(101 + i),
+        ]),
+      ),
+      when("TRUE"),
+      jump(100),
+    ),
   ),
   board: "pc_board",
 };
@@ -129,6 +153,15 @@ describe("the room of the editor in a browser", { skip: missing }, () => {
     await tab.doubleClick(`.chart g.box[data-path="chart[0]"]`);
     const part = await side(`.chart g.box[data-path="chart[0]"]`);
     assert.ok(Math.abs((await side(".popover")).left - part.left) < 12);
+    await tab.key("Escape");
+  });
+
+  test("the form of a part at the far right of a wide chart stays in it", async () => {
+    await tab.click(`[data-program="2"] button`);
+    const last = `.chart g.box[data-path="chart[2].branches[13][1]"]`;
+    await tab.doubleClick(last);
+    const form = await side(".popover");
+    assert.ok(form.right <= (await side(".chart svg")).right + 1, JSON.stringify(form));
     await tab.key("Escape");
     assert.deepEqual(tab.complaints, []);
   });

@@ -277,7 +277,7 @@ ExecError stringAccess(const Program& program, Memory& memory, const Instruction
     return ExecError::kNone;
 }
 
-// Every instruction except END and the jumps.
+// Every instruction except END, the jumps and LOOP.
 ExecError execute(const Program& program, Memory& memory, const Instruction& ins,
                   uint32_t nowMs, Stack& stack)
 {
@@ -365,6 +365,7 @@ ExecError execute(const Program& program, Memory& memory, const Instruction& ins
         case Opcode::kEnd:
         case Opcode::kJmp:
         case Opcode::kJz:
+        case Opcode::kLoop:
             break;  // control flow is handled by run
     }
     return ExecError::kInternal;
@@ -377,9 +378,11 @@ ExecResult run(const Program& program, Memory& memory, uint32_t nowMs)
     if (!program.valid()) return {ExecError::kInternal, 0};
 
     Stack stack;
+    uint16_t returns[kMaxLoops] = {};  // of each LOOP in this scan
     const size_t count = program.instructionCount();
     size_t next = 0;
-    // `next` strictly increases, so the loop runs at most `count` times.
+    // `next` increases, except through a LOOP, which goes back a bounded number of times:
+    // the loop ends.
     for (size_t pc = 0; pc < count; pc = next) {
         const auto fault = [pc](ExecError error) {
             return ExecResult{error, static_cast<uint16_t>(pc)};
@@ -401,6 +404,15 @@ ExecResult run(const Program& program, Memory& memory, uint32_t nowMs)
             if (ins.opcode == Opcode::kJmp || stack.pop() == 0) {
                 next = static_cast<size_t>(ins.c);
             }
+            continue;
+        }
+        if (ins.opcode == Opcode::kLoop) {
+            if (ins.a >= kMaxLoops || ins.c < 0 || ins.c >= static_cast<int32_t>(pc)) {
+                return fault(ExecError::kInternal);
+            }
+            if (returns[ins.a] >= ins.b) return fault(ExecError::kLoopLimit);
+            ++returns[ins.a];
+            next = static_cast<size_t>(ins.c);
             continue;
         }
         const ExecError error = execute(program, memory, ins, nowMs, stack);

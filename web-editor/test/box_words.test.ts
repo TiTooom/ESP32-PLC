@@ -106,6 +106,13 @@ describe("the words of C on the engine", { skip: !compilerFound }, () => {
     );
   });
 
+  test("a whole number that starts with 0 is in base eight, as in C", () => {
+    computes("q = 010 + 007 + 0; r = 010.5 + 00.5;", [], [["INT", "q"], ["REAL", "r"]], {
+      q: 15,
+      r: 11,
+    });
+  });
+
   test("and, or, exclusive or into a boolean", () => {
     const code = `bool a = true, b = false, c = true;
       a &= x; b |= x; c ^= x; q = a; r = b; s = c;`;
@@ -158,6 +165,10 @@ describe("words of C refused where they are", () => {
     refused("int a b;", "badSyntax F 1:7");
     refused("q &= 1;", "typeMismatch F 1:1");
     refused("bool b = true; b &= n;", "typeMismatch F 1:16");
+  });
+
+  test("no digit eight in base eight", () => {
+    refused("q = 09;", "badSyntax F 1:5");
   });
 
   test("what C has and boxes do not", () => {

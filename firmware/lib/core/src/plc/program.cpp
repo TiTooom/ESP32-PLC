@@ -443,10 +443,15 @@ LoadError Program::checkInstruction(size_t index) const
             break;
         case Opcode::kJmp:
         case Opcode::kJz:
-            // Forward only, so every program terminates.
+            // Forward only: LOOP alone goes back.
             if (ins.c <= static_cast<int32_t>(index) || ins.c >= counts_.instructions) {
                 return LoadError::kBadJump;
             }
+            break;
+        case Opcode::kLoop:
+            // Back only, with a counter of its own: it is what bounds the scan.
+            if (ins.c < 0 || ins.c >= static_cast<int32_t>(index)) return LoadError::kBadJump;
+            valid = ins.a < kMaxLoops;
             break;
         default:
             break;
@@ -457,9 +462,16 @@ LoadError Program::checkInstruction(size_t index) const
 LoadResult Program::checkCode() const
 {
     const size_t count = counts_.instructions;
+    static_assert(kMaxLoops <= 64, "one bit of the mask for each loop counter");
+    uint64_t counters = 0;  // those that a LOOP already has
     for (size_t i = 0; i < count; ++i) {
         const LoadError error = checkInstruction(i);
         if (error != LoadError::kNone) return failure(error, i);
+        const Instruction ins = instruction(i);
+        if (ins.opcode != Opcode::kLoop) continue;
+        const uint64_t counter = uint64_t{1} << ins.a;
+        if ((counters & counter) != 0) return failure(LoadError::kBadOperand, i);
+        counters |= counter;
     }
     if (instruction(count - 1).opcode != Opcode::kEnd) {
         return failure(LoadError::kMissingEnd, count - 1);
@@ -474,7 +486,8 @@ bool Program::reach(size_t target, uint8_t depth)
     return depths_[target] == depth;
 }
 
-// Jumps only go forward: one pass visits every path.
+// A LOOP goes back to an instruction already visited, and nothing falls through it: one
+// pass visits every path.
 LoadResult Program::checkFlow()
 {
     const size_t count = counts_.instructions;
@@ -493,12 +506,14 @@ LoadResult Program::checkFlow()
             if (depth != 0) return failure(LoadError::kStackMismatch, i);
             continue;
         }
-        if (ins.opcode == Opcode::kJmp || ins.opcode == Opcode::kJz) {
+        if (ins.opcode == Opcode::kJmp || ins.opcode == Opcode::kJz ||
+            ins.opcode == Opcode::kLoop) {
             const size_t target = static_cast<size_t>(ins.c);
             if (!reach(target, depth)) return failure(LoadError::kStackMismatch, target);
         }
         // The last instruction is END, so i + 1 exists here.
-        if (ins.opcode != Opcode::kJmp && !reach(i + 1, depth)) {
+        if (ins.opcode != Opcode::kJmp && ins.opcode != Opcode::kLoop &&
+            !reach(i + 1, depth)) {
             return failure(LoadError::kStackMismatch, i + 1);
         }
     }
@@ -518,6 +533,7 @@ uint32_t Program::instructionCycles(const Instruction& instruction) const
         case Opcode::kSel:
         case Opcode::kJmp:
         case Opcode::kJz:
+        case Opcode::kLoop:
             return kCyclesSimple;
         case Opcode::kFAdd:
         case Opcode::kFSub:
@@ -555,15 +571,27 @@ uint32_t Program::instructionCycles(const Instruction& instruction) const
     }
 }
 
-// Jumps only go forward, so each instruction runs at most once.
+// Every instruction once, plus the body of each LOOP as many times as it may go back: an
+// instruction runs once more at most each time a LOOP goes back over it. Saturates. At
+// most kMaxLoops bodies are added up again, whatever the program.
 uint32_t Program::sumCycles() const
 {
-    uint32_t total = 0;
+    const auto add = [](uint64_t total, uint64_t more) {
+        return std::min<uint64_t>(total + more, UINT32_MAX);
+    };
+    uint64_t total = 0;
     for (size_t i = 0; i < counts_.instructions; ++i) {
-        const uint32_t cost = instructionCycles(instruction(i));
-        total = cost > UINT32_MAX - total ? UINT32_MAX : total + cost;
+        const Instruction ins = instruction(i);
+        total = add(total, instructionCycles(ins));
+        if (ins.opcode != Opcode::kLoop) continue;
+        uint64_t body = 0;
+        for (size_t k = static_cast<size_t>(ins.c); k <= i; ++k) {
+            body = add(body, instructionCycles(instruction(k)));
+        }
+        // Both below 2^32: the product holds on 64 bits.
+        total = add(total, body * ins.b);
     }
-    return total;
+    return static_cast<uint32_t>(total);
 }
 
 uint16_t Program::areaSize(Area area) const

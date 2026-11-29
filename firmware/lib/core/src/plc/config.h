@@ -19,6 +19,7 @@ inline constexpr size_t kBlockStateSize = 32;
 inline constexpr size_t kMaxSymbols = 256;
 inline constexpr size_t kMaxNameLength = 47;
 inline constexpr size_t kMaxStackDepth = 32;
+inline constexpr size_t kMaxLoops = 64;  // LOOP instructions in a program
 inline constexpr size_t kMaxBlockTypes = 32;  // types in a registry
 inline constexpr size_t kMaxComponents = 16;  // on a board
 inline constexpr size_t kMaxTextPins = 2;     // STRING pins of a component, per direction

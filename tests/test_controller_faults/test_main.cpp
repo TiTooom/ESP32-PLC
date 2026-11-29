@@ -266,6 +266,25 @@ static void test_execution_faults()
     }
 }
 
+// A loop that goes on past its limit stops the controller, outputs at rest.
+static void test_loop_limit_fault()
+{
+    using pb::push;
+    ct::reset();
+    pb::ProgramBuilder builder = pb::programWith(
+        {push(1), pb::store(pb::kQ, 0), push(1), pb::jz(5), pb::loop(0, 100, 2), pb::end()});
+    builder.outputBits = 1;
+    TEST_ASSERT_TRUE(bench().load(builder).ok());
+    bench().scan();
+    bench().plc().requestRun();
+    bench().scan();
+    ct::expectFault(plc::FaultCode::kLoopLimit, __LINE__);
+    TEST_ASSERT_EQUAL_UINT16(4, bench().plc().fault().instruction);
+    TEST_ASSERT_EQUAL_STRING("loop limit exceeded",
+                             plc::toString(plc::FaultCode::kLoopLimit));
+    EXPECT_SAFE_SCAN();
+}
+
 static void test_fault_while_running()
 {
     for (bool real : {false, true}) {
@@ -487,6 +506,7 @@ int main()
     RUN_TEST(test_limits);
     RUN_TEST(test_endless_failures);
     RUN_TEST(test_execution_faults);
+    RUN_TEST(test_loop_limit_fault);
     RUN_TEST(test_fault_while_running);
     RUN_TEST(test_internal_fault);
     RUN_TEST(test_first_fault_kept_over_io_failures);

@@ -83,6 +83,8 @@ constexpr OpcodeInfo describeOpcode(Opcode opcode)
             return {true, 0, 0, kOperandC};
         case Opcode::kJz:
             return {true, 1, 0, kOperandC};
+        case Opcode::kLoop:
+            return {true, 0, 0, kOperandA | kOperandB | kOperandC};
         case Opcode::kSetPin:
             return {true, 1, 0, kOperandA | kOperandB};
         case Opcode::kGetPin:

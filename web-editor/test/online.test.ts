@@ -148,6 +148,17 @@ describe("editor and board", { skip: !compilerFound && "g++ not found" }, () => 
     assert.deepEqual(writes().slice(before), ["POST /api/stop"]);
   });
 
+  test("a program too slow for the board is told what to do", async () => {
+    const { online, instead } = await station();
+    const reason = "program too slow for the scan period";
+    instead.set(
+      "PUT /api/program",
+      () => new Response(`{"error":"refused","reason":"${reason}","position":0}`, { status: 422 }),
+    );
+    await proceed(online, "transfer");
+    assert.equal(notice(online), "programSlow");
+  });
+
   test("a program that the board refuses leaves the project of the board alone", async () => {
     const { online, instead, writes } = await station();
     instead.set(

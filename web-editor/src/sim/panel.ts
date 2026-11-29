@@ -16,9 +16,11 @@ export interface PanelActions {
   input(index: number, on: boolean): void;
 }
 
-const kFaults: Record<FaultCode, TextKey> = {
+// What each fault is called on screen.
+export const kFaultTexts: Record<FaultCode, TextKey> = {
   divisionByZero: "faultDivision",
   invalidReal: "faultReal",
+  loopLimit: "faultLoop",
   internal: "faultInternal",
 };
 
@@ -78,7 +80,7 @@ export function simulationPanel(
             ? say("fixErrors")
             : simulation.fault === null
               ? ""
-              : say("simFault", { code: say(kFaults[simulation.fault]) }),
+              : say("simFault", { code: say(kFaultTexts[simulation.fault]) }),
       ),
     ),
     h(

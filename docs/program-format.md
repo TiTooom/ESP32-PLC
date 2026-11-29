@@ -119,8 +119,9 @@ its CRC.
 ## Virtual machine
 
 A stack machine with 32-bit cells. REAL values are stored as their bit pattern. The
-program runs from instruction 0 to an `END`. Jumps only go forward, so every program
-terminates.
+program runs from instruction 0 to an `END`. Jumps go forward; `LOOP` alone goes back, a
+bounded number of times in each scan, so every scan ends
+([ADR-0014](adr/0014-loops-while-running.md)).
 
 In the table, `x` is below `y` on the stack (`y` is the top).
 
@@ -153,6 +154,7 @@ In the table, `x` is below `y` on the stack (`y` is the top).
 | 0x73 | ITOBOOL | | push 1 if non-zero, else 0 |
 | 0x80 | JMP | c target | jump |
 | 0x81 | JZ | c target | pop; jump if zero |
+| 0x82 | LOOP | a counter (0-63), b limit, c target | go back to c; a fault if this scan already went back b times through it |
 | 0x90 | SETPIN | a pin, b instance | pop into an input pin (BOOL: 0 or 1; INT: clamped) |
 | 0x91 | GETPIN | a pin, b instance | push an output pin (BOOL: 0 or 1; INT: clamped) |
 | 0x92 | CALL | b instance | run a standard block |
@@ -211,12 +213,15 @@ A program is refused, before any use, if:
 - an instruction is unknown, has a non-zero unused operand, or refers to an area, index,
   instance, pin or string that does not exist, writes a read-only area or a pin of the
   wrong direction, uses a STRING pin, or calls a component;
-- a jump goes backward, to itself or outside the code;
+- a `JMP` or a `JZ` goes backward, to itself or outside the code;
+- a `LOOP` does not go backward, goes outside the code, names a counter above 63, or
+  shares its counter with another `LOOP`;
 - the last instruction is not `END`;
 - an instruction is unreachable;
 - the stack underflows, exceeds the maximum depth, differs between two paths reaching
   the same instruction, or is not empty at an `END`.
 
-The engine also computes an upper bound of the execution time (each instruction runs at
-most once) and refuses a program that would use more than its allowed share of the scan
-period.
+The engine also computes an upper bound of the execution time (each instruction once,
+plus, for each `LOOP`, the instructions from its target to itself as many times as its
+limit) and refuses a program that would use more than its allowed share of the scan
+period. The counters of the loops start at zero at each scan.

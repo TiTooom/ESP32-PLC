@@ -281,6 +281,17 @@ describe("code boxes in a browser", { skip: missing }, () => {
     assert.deepEqual(tab.complaints, []);
   });
 
+  test("the loop limit takes a number only", async () => {
+    await fill(field("box-loops"), "500");
+    assert.equal((await draft()).boxes[1].loopLimit, 500);
+    for (const typed of ["many", "true", "0"]) {
+      await fill(field("box-loops"), typed);
+      assert.equal((await draft()).boxes[1].loopLimit, 500, typed);
+    }
+    await fill(field("box-loops"), " ");
+    assert.equal("loopLimit" in (await draft()).boxes[1], false);
+  });
+
   test("the block tool places the block its list shows", async () => {
     await tab.click(`[data-program="0"] button`);
     await choose(field("blockType"), "Box2");

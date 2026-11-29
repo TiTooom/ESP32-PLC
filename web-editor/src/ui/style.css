@@ -846,6 +846,17 @@ footer {
   margin: 0;
 }
 
+.code-head .loops {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.editor .code-head .loops input {
+  width: 6rem;
+}
+
 .editor .box-page .command {
   padding: 0.15rem 0.75rem;
   border-color: var(--accent);

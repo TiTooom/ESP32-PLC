@@ -29,6 +29,11 @@ export class Assembler {
     return this.code.length - 1;
   }
 
+  // Back to an instruction written, at most `limit` times a scan.
+  back(target: number, counter: number, limit: number): void {
+    this.emit(Op.loop, 0, counter, limit, target);
+  }
+
   // The jump at a place leads to the next instruction written.
   land(place: number): void {
     this.code[place]!.c = this.code.length;

@@ -315,7 +315,8 @@ const en: Record<Topic, HelpPage> = {
         ["switch (n) { case 1: ... break; default: ... }", "one way for each value"],
         ["break;  continue;", "leaves a loop or a switch; goes to the next turn"],
         ["a &= b;  a |= b;  a ^= b;", "and, or, exclusive or into a boolean"],
-        ["for (int i = 0; i < 8; i++) ...", "a loop with constant bounds, 1000 turns at most"],
+        ["for (int i = 0; i < n; i++) ...", "a loop"],
+        ["while (c) { ... }   do { ... } while (c);", "turns while c is true"],
         ["&&  ||  !", "and, or, not"],
         ["==  !=  <  <=  >  >=", "comparisons"],
         ["a ? b : c", "b if a is true, else c"],
@@ -327,8 +328,11 @@ const en: Record<Topic, HelpPage> = {
       "Enter keeps the indentation, one level more after a brace or a case. Tab and " +
         "Shift+Tab move the selected lines; Escape leaves the field. “Indent the code” " +
         "puts every line in its place.",
-      "No while, no pointer, no array: a program always ends. A division by zero while " +
-        "running stops the board in fault.",
+      "A loop whose bounds are not constants goes back at most as often as the loop " +
+        "limit of the box, loops inside loops counting all their turns together: one " +
+        "time more stops the board in fault, like a division by zero. The board counts every loop at its limit, and refuses a program that " +
+        "could then be too long for a scan.",
+      "No pointer, no array, no function of your own.",
     ],
   },
   bench: {
@@ -691,7 +695,8 @@ const fr: Record<Topic, HelpPage> = {
         ["switch (n) { case 1: ... break; default: ... }", "un chemin par valeur"],
         ["break;  continue;", "sort d’une boucle ou d’un switch ; passe au tour suivant"],
         ["a &= b;  a |= b;  a ^= b;", "et, ou, ou exclusif dans un booléen"],
-        ["for (int i = 0; i < 8; i++) ...", "boucle à bornes constantes, 1000 tours au plus"],
+        ["for (int i = 0; i < n; i++) ...", "une boucle"],
+        ["while (c) { ... }   do { ... } while (c);", "tourne tant que c est vrai"],
         ["&&  ||  !", "et, ou, non"],
         ["==  !=  <  <=  >  >=", "comparaisons"],
         ["a ? b : c", "b si a est vrai, sinon c"],
@@ -703,8 +708,12 @@ const fr: Record<Topic, HelpPage> = {
       "Entrée garde l’indentation, un cran de plus après une accolade ou un case. Tab " +
         "et Maj+Tab déplacent les lignes sélectionnées ; Échap sort du champ. « Indenter " +
         "le code » remet chaque ligne à sa place.",
-      "Pas de while, ni pointeur, ni tableau : un programme finit toujours. Une " +
-        "division par zéro en marche met la carte en défaut.",
+      "Une boucle dont les bornes ne sont pas constantes revient au plus autant de fois " +
+        "que la limite des boucles de la boîte, une boucle dans une boucle comptant " +
+        "tous ses tours ensemble : une fois de plus met la carte en défaut, comme une " +
+        "division par zéro. La carte compte chaque boucle à sa " +
+        "limite, et refuse un programme qui pourrait alors dépasser le cycle.",
+      "Ni pointeur, ni tableau, ni fonction à vous.",
     ],
   },
   bench: {

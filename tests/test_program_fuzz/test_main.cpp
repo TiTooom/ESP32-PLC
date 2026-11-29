@@ -125,6 +125,7 @@ static void checkAcceptedBinary(const pb::Binary& binary)
     const size_t instructions = read16(bytes, hdr::kInstructions);
     TEST_ASSERT_TRUE_MESSAGE(instructions >= 1, where());
     TEST_ASSERT_TRUE_MESSAGE(bytes.size() >= 48 + 8 * instructions, where());
+    std::set<uint8_t> counters;
     for (size_t i = 0; i < instructions; ++i) {
         const size_t at = pb::Binary::instructionOffset(i);
         const uint8_t code = bytes[at];
@@ -138,6 +139,12 @@ static void checkAcceptedBinary(const pb::Binary& binary)
             TEST_ASSERT_TRUE_MESSAGE(target > static_cast<int64_t>(i) &&
                                          target < static_cast<int64_t>(instructions),
                                      where());
+        }
+        if (code == op::LOOP) {
+            const int64_t target = static_cast<int32_t>(read32(bytes, at + 4));
+            TEST_ASSERT_TRUE_MESSAGE(target >= 0 && target < static_cast<int64_t>(i), where());
+            TEST_ASSERT_TRUE_MESSAGE(
+                bytes[at + 1] < 64 && counters.insert(bytes[at + 1]).second, where());
         }
     }
     TEST_ASSERT_TRUE_MESSAGE(bytes[pb::Binary::instructionOffset(instructions - 1)] == op::END,
@@ -271,7 +278,8 @@ static void runAccepted(const pb::Binary& binary, Rng& rng)
         // kInternal would mean that the validator accepted something unsafe.
         TEST_ASSERT_TRUE_MESSAGE(result.error == plc::ExecError::kNone ||
                                      result.error == plc::ExecError::kDivisionByZero ||
-                                     result.error == plc::ExecError::kInvalidReal,
+                                     result.error == plc::ExecError::kInvalidReal ||
+                                     result.error == plc::ExecError::kLoopLimit,
                                  where());
         if (!result.ok()) {
             TEST_ASSERT_TRUE_MESSAGE(result.instruction < instructions, where());
@@ -450,7 +458,7 @@ private:
         const pb::OpInfo& info = pb::kOps[rng.below(sizeof(pb::kOps) / sizeof(pb::kOps[0]))];
         const int change = info.pushes - info.pops;
         if (info.code == op::END || info.code == op::JMP || info.code == op::JZ ||
-            depth - floor < info.pops || depth + change > 32) {
+            info.code == op::LOOP || depth - floor < info.pops || depth + change > 32) {
             return;
         }
         pb::Instruction instruction = pb::ins(info.code);
@@ -709,6 +717,7 @@ static bool referenceAccepts(const std::vector<pb::Instruction>& code)
 {
     const int count = static_cast<int>(code.size());
     std::vector<int> depth(code.size(), -1);
+    std::set<uint8_t> counters;
     depth[0] = 0;
     for (int i = 0; i < count; ++i) {
         const pb::Instruction& x = code[static_cast<size_t>(i)];
@@ -766,7 +775,11 @@ static bool referenceAccepts(const std::vector<pb::Instruction>& code)
             if (x.c <= i || x.c >= count) return false;
             next.push_back(x.c);
         }
-        if (x.opcode != op::JMP) {
+        if (x.opcode == op::LOOP) {
+            if (x.c < 0 || x.c >= i || x.a >= 64 || !counters.insert(x.a).second) return false;
+            next.push_back(x.c);
+        }
+        if (x.opcode != op::JMP && x.opcode != op::LOOP) {
             if (i + 1 >= count) return false;
             next.push_back(i + 1);
         }
@@ -812,6 +825,12 @@ static std::vector<pb::Instruction> randomCode(Rng& rng)
             const int32_t here = static_cast<int32_t>(code.size());
             x.c = here + (rng.percent(95) ? 1 + static_cast<int32_t>(rng.below(4))
                                           : static_cast<int32_t>(rng.below(3)) - 2);
+        }
+        if (info->code == op::LOOP) {
+            const int32_t here = static_cast<int32_t>(code.size());
+            x.a = static_cast<uint8_t>(rng.percent(95) ? rng.below(12) : 60 + rng.below(8));
+            x.c = rng.percent(95) ? here - 1 - static_cast<int32_t>(rng.below(4))
+                                  : here + static_cast<int32_t>(rng.below(3)) - 1;
         }
         if (rng.percent(1)) {
             x.a = static_cast<uint8_t>(x.a + 1);

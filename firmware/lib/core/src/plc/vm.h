@@ -12,6 +12,7 @@ enum class ExecError : uint8_t {
     kNone,
     kDivisionByZero,
     kInvalidReal,
+    kLoopLimit,  // a LOOP was to go back once more than it may
     kInternal,  // the program or the engine is inconsistent
 };
 

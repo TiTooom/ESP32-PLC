@@ -169,11 +169,16 @@ export interface BoxPin {
 }
 
 // Logic written in a language close to C (compiler/box_language.ts), used as a block.
+// How many times a loop of a box may go back in one scan, unless the box says otherwise.
+export const kLoopLimit = 100;
+export const kMaxLoopLimit = 10000;
+
 export interface CodeBox {
   name: string;
   kind: BoxKind;
   pins: BoxPin[];
   code: string;
+  loopLimit?: number; // of its loops that are not written out
 }
 
 export interface Project {

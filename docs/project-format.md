@@ -257,6 +257,7 @@ step. Its language is in [code boxes](code-boxes.md).
 | `kind` | `function`, `block` or `action` |
 | `pins` | each with `name`, `type` (`BOOL`, `INT`, `DINT`, `REAL`, `TIME`), `direction` (`in`, `out`, `memory`) and, for a memory value, an optional `initial`. 16 inputs and outputs and 32 values at most. A pin name is not a keyword of the language |
 | `code` | text, 4000 characters at most |
+| `loopLimit` | optional, 1 to 10000: how many times a loop that is not written out may go back; 100 without it |
 
 ## Operands and names
 
@@ -378,4 +379,4 @@ of a ladder program (from 0) and the path of the faulty value, such as
 | `badInitialStep` | a second initial step in a chart, or one inside a parallel |
 | `conflictingAction` | a target is both held by continuous actions and set or reset |
 | `badCondition` | a condition cannot be read |
-| `badSyntax`, `badLoop`, `badCall`, `divisionByZero` | in the code of a box: see [code boxes](code-boxes.md#what-can-go-wrong). Such an error names the `box`, the `line` and the `column` |
+| `badSyntax`, `badLoop`, `badSwitch`, `badBreak`, `badCall`, `divisionByZero` | in the code of a box: see [code boxes](code-boxes.md#what-can-go-wrong). Such an error names the `box`, the `line` and the `column` |

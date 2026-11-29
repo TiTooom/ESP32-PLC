@@ -8,7 +8,7 @@ import { kBlockSteps, newState } from "./blocks.ts";
 import type { BlockState, BlockStep } from "./blocks.ts";
 import type { Loaded } from "./read.ts";
 
-export type FaultCode = "divisionByZero" | "invalidReal" | "internal";
+export type FaultCode = "divisionByZero" | "invalidReal" | "loopLimit" | "internal";
 
 // What stops a program: the engine goes to its fault state.
 export class Fault extends Error {
@@ -100,6 +100,7 @@ export class Machine {
   run(now: number): void {
     const { code } = this.program;
     const stack: number[] = [];
+    const returns = new Int32Array(kLimits.loops); // of each LOOP in this scan
     let at = 0;
     const fail = (fault: FaultCode): never => {
       throw new Fault(fault, at);
@@ -120,6 +121,14 @@ export class Machine {
       if (op === Op.jmp || op === Op.jz) {
         if (c <= at || c >= code.length) fail("internal");
         if (op === Op.jmp || pop() === 0) next = c;
+        continue;
+      }
+      if (op === Op.loop) {
+        const { a, b } = instruction;
+        if (a >= kLimits.loops || c < 0 || c >= at) fail("internal");
+        if (returns[a]! >= b) fail("loopLimit");
+        returns[a]!++;
+        next = c;
         continue;
       }
       this.execute(instruction, now, push, pop, fail);

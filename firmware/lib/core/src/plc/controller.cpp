@@ -35,6 +35,7 @@ const char* toString(FaultCode code)
         case FaultCode::kComponentCritical: return "critical component failure";
         case FaultCode::kWatchdog: return "watchdog reset";
         case FaultCode::kCrash: return "crash restart";
+        case FaultCode::kLoopLimit: return "loop limit exceeded";
     }
     return "unknown fault";
 }
@@ -270,6 +271,9 @@ void Controller::execute(uint32_t nowMs)
             return;
         case ExecError::kInvalidReal:
             raise(FaultCode::kInvalidReal, result.instruction);
+            return;
+        case ExecError::kLoopLimit:
+            raise(FaultCode::kLoopLimit, result.instruction);
             return;
         case ExecError::kInternal:
             break;

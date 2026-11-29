@@ -4,6 +4,7 @@ import { isBoxName, kMaxCode } from "../compiler/box_language.ts";
 import { kStandardBlocks } from "../compiler/catalog.ts";
 import { isFault, kMaxCondition, parseCondition, usesOf } from "./condition.ts";
 import {
+  kMaxLoopLimit,
   isName,
   kMaxActions,
   kMaxBoxes,
@@ -61,6 +62,7 @@ export type ErrorCode =
   // Of the code of a box.
   | "badSyntax"
   | "badLoop"
+  | "badLimit"
   | "badSwitch"
   | "badBreak"
   | "badCall"
@@ -184,6 +186,10 @@ function ends(last: Found, context: Context): boolean {
   return last.kind === open || last.closed;
 }
 
+// True for a number that a box may give as the limit of its loops.
+export const isLoopLimit = (value: unknown): boolean =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= kMaxLoopLimit;
+
 class Check {
   readonly errors: ProjectError[] = [];
   private readonly names = new Map<string, Declared>();
@@ -306,7 +312,8 @@ class Check {
     const taken = new Set<string>();
     this.list(value, "boxes", kMaxBoxes).forEach((held, i) => {
       const at = `boxes[${i}]`;
-      const box = this.object(held, at, ["name", "kind", "pins", "code"]);
+      const keys = ["name", "kind", "pins", "code", "loopLimit"];
+      const box = this.object(held, at, keys);
       if (box === null) return;
       const { name, kind, code } = box;
       this.box = typeof name === "string" ? name.slice(0, 64) : "";
@@ -323,6 +330,10 @@ class Check {
       if (!kBoxKinds.includes(kind)) this.fail("badElement", `${at}.kind`, shown(kind));
       if (typeof code !== "string") this.fail("badShape", `${at}.code`);
       this.bounded(code, kMaxCode, `${at}.code`);
+      const limit = box.loopLimit;
+      if (limit !== undefined && !isLoopLimit(limit)) {
+        this.fail("badLimit", `${at}.loopLimit`);
+      }
       this.boxPins(box.pins, `${at}.pins`, kind === "function");
       this.box = undefined;
     });

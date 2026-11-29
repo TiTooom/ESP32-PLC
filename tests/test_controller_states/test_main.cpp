@@ -450,8 +450,9 @@ static void test_fault_texts()
         plc::FaultCode::kDivisionByZero, plc::FaultCode::kInvalidReal,
         plc::FaultCode::kInputFailure,  plc::FaultCode::kOutputFailure,
         plc::FaultCode::kInternal,      plc::FaultCode::kComponentCritical,
-        plc::FaultCode::kWatchdog};
-    for (size_t i = 0; i < 9; ++i) {
+        plc::FaultCode::kWatchdog,      plc::FaultCode::kCrash,
+        plc::FaultCode::kLoopLimit};
+    for (size_t i = 0; i < 11; ++i) {
         const char* text = plc::toString(codes[i]);
         TEST_ASSERT_NOT_NULL(text);
         TEST_ASSERT_TRUE(std::strlen(text) > 0);

@@ -31,6 +31,7 @@ enum class FaultCode : uint8_t {
     kComponentCritical,
     kWatchdog,
     kCrash,
+    kLoopLimit,
 };
 
 struct ControllerConfig {

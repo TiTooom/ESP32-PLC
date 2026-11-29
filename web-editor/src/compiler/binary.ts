@@ -49,6 +49,7 @@ export const Op = {
   itobool: 0x73,
   jmp: 0x80,
   jz: 0x81,
+  loop: 0x82,
   setPin: 0x90,
   getPin: 0x91,
   call: 0x92,
@@ -73,6 +74,7 @@ export const kLimits = {
   symbols: 256,
   nameBytes: 47,
   stackDepth: 32,
+  loops: 64,
   pins: 16, // of a block
 } as const;
 

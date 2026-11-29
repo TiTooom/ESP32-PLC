@@ -1,9 +1,10 @@
 // The code boxes of a project: what the rest of the compiler sees of them, and the code of
 // their instances, written in place of each call.
+import { kLoopLimit } from "../model/project.ts";
 import type { CodeBox } from "../model/project.ts";
 import type { ProjectError } from "../model/project_check.ts";
 import { Assembler } from "./assembler.ts";
-import { Area, Op } from "./binary.ts";
+import { Area, Op, kLimits } from "./binary.ts";
 import { writeBox } from "./box_code.ts";
 import type { Held } from "./box_code.ts";
 import { isSyntaxFault, readCode } from "./box_language.ts";
@@ -52,6 +53,7 @@ export class Boxes {
   private readonly said = new Set<string>();
   private readonly written = new Set<CodeBox>();
   private work = 0;
+  private loops = 0; // that go back as the program runs
 
   constructor(boxes: CodeBox[], out: Assembler, data: number[]) {
     this.boxes = new Map(boxes.map((box) => [box.name.toLowerCase(), box]));
@@ -161,6 +163,8 @@ export class Boxes {
       allocate: () => this.data.push(0) - 1,
       report: (code, at, detail) => this.report(box, code, at, detail),
       work: () => judging || ++this.work <= kMaxWork,
+      limit: box.loopLimit ?? kLoopLimit,
+      counter: () => (this.loops < kLimits.loops ? this.loops++ : null),
       judging,
     });
     // What is measured around the call counts the box too.

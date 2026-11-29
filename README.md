@@ -135,7 +135,9 @@ watched in the page, with their active steps. Tested on a PC, **not tried on a b
 
 Code boxes ([a language close to C](docs/code-boxes.md)): written in the editor with
 their pins in a table, tried on a bench in the browser, and called from ladder networks
-and GRAFCET steps. Tested on a PC, **not tried on a board**.
+and GRAFCET steps. Their loops are bounded: past its limit, a loop stops the board in
+fault ([ADR-0014](docs/adr/0014-loops-while-running.md)). Tested on a PC, **not tried on
+a board**.
 
 Simulation: the program shown in the editor runs in the browser, without the board, with
 inputs to click. Compared with the engine in the tests.

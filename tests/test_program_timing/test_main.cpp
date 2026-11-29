@@ -6,6 +6,8 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <utility>
+#include <vector>
 
 #include "../common/guarded_buffer.h"
 #include "../common/program_builder.h"
@@ -82,7 +84,7 @@ static uint32_t fixedCost(uint8_t opcode)
 {
     switch (opcode) {
         case op::NOP: case op::END: case op::PUSH: case op::DUP: case op::DROP:
-        case op::SWAP: case op::SEL: case op::JMP: case op::JZ:
+        case op::SWAP: case op::SEL: case op::JMP: case op::JZ: case op::LOOP:
             return kSimple;
         case op::LOAD: case op::STORE: case op::SETPIN: case op::GETPIN:
         case op::AND: case op::OR: case op::XOR: case op::NOT:
@@ -142,6 +144,7 @@ static void test_cost_of_every_instruction()
     for (const pb::OpInfo& info : pb::kOps) {
         const uint8_t code = info.code;
         if (code == op::END || code == op::CALL || code == op::SCOPY || code == op::SEQ) continue;
+        if (code == op::LOOP) continue;  // goes back: see the loops below
         pb::ProgramBuilder builder = empty();
         builder.blocks = {fx::probeEntry()};
         for (int i = 0; i < info.pops; ++i) builder.code.push_back(push(1));
@@ -160,7 +163,7 @@ static void test_cost_of_every_instruction()
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(expected, cyclesOf(builder, __LINE__), info.name);
         ++checked;
     }
-    TEST_ASSERT_EQUAL_UINT32(kOpCount - 4, checked);
+    TEST_ASSERT_EQUAL_UINT32(kOpCount - 5, checked);
 }
 
 // Both ways of a branch are counted, taken or not.
@@ -170,6 +173,35 @@ static void test_skipped_code_is_counted()
     const pb::ProgramBuilder branches = pb::programWith(
         {push(1), pb::jz(4), ins(op::NOP), pb::jmp(6), ins(op::NOP), ins(op::NOP), pb::end()});
     EXPECT_CYCLES(7 * kSimple, branches);
+}
+
+// A loop costs its body as many times as it may go back, besides once.
+static void test_loops_are_counted()
+{
+    // NOP, PUSH, JZ, LOOP, END: once 5 instructions, then 4 ten times.
+    const auto looping = [](uint16_t limit) {
+        return pb::programWith(
+            {ins(op::NOP), push(0), pb::jz(4), pb::loop(0, limit, 0), pb::end()});
+    };
+    EXPECT_CYCLES(5 * kSimple, looping(0));
+    EXPECT_CYCLES(45 * kSimple, looping(10));
+    EXPECT_CYCLES((5 + 4 * 65535) * kSimple, looping(65535));
+    // One loop inside another: the outer body holds the inner one once.
+    const pb::ProgramBuilder nested = pb::programWith(
+        {ins(op::NOP), push(0), pb::jz(4), pb::loop(0, 3, 1), push(0), pb::jz(7),
+         pb::loop(1, 5, 0), pb::end()});
+    // Once 8; the inner body is 1..3, the outer one 0..6.
+    EXPECT_CYCLES((8 + 3 * 3 + 5 * 7) * kSimple, nested);
+}
+
+// A cost that no number holds stays at the largest one.
+static void test_loops_cost_saturates()
+{
+    costTypes[0].costCycles = 65535;
+    pb::ProgramBuilder builder = pb::programWith(
+        {pb::call(0), pb::call(0), push(0), pb::jz(5), pb::loop(0, 65535, 0), pb::end()});
+    builder.blocks = {costEntry(0)};
+    EXPECT_CYCLES(UINT32_MAX, builder);
 }
 
 static pb::ProgramBuilder copying(uint8_t destination, uint8_t source, const char* text = "")
@@ -299,12 +331,31 @@ static void test_random_programs()
         }
         builder.blocks.push_back(fx::probeEntry());  // instance 4, for the pins
 
-        uint32_t expected = kSimple;  // END
+        uint64_t once = 0;    // every instruction before the END, once
+        uint64_t again = 0;  // the bodies of the loops, as often as they may go back
+        // Where a loop may go back to: the first instruction of a group, and what is
+        // before it. The stack is empty there.
+        std::vector<std::pair<int32_t, uint64_t>> groups;
+        uint8_t counter = 0;
         const uint32_t count = 1 + rng.below(200);
         for (uint32_t n = 0; n < count; ++n) {
             const pb::OpInfo& info = pb::kOps[rng.below(static_cast<uint32_t>(kOpCount))];
             const uint8_t code = info.code;
             if (code == op::END) continue;
+            groups.push_back({static_cast<int32_t>(builder.code.size()), once});
+            if (code == op::LOOP) {
+                if (counter == 64) continue;
+                // A JZ around the LOOP, so that what follows is reached.
+                const auto& group = groups[rng.below(static_cast<uint32_t>(groups.size()))];
+                const uint16_t limit = static_cast<uint16_t>(rng.below(2000));
+                builder.code.push_back(push(1));
+                const int32_t next = static_cast<int32_t>(builder.code.size() + 2);
+                builder.code.push_back(pb::jz(next));
+                builder.code.push_back(pb::loop(counter++, limit, group.first));
+                once += 3 * kSimple;
+                again += limit * (once - group.second);
+                continue;
+            }
             for (int i = 0; i < info.pops; ++i) builder.code.push_back(push(1));
             pb::Instruction instruction = ins(code);
             uint32_t cost = fixedCost(code);
@@ -329,9 +380,12 @@ static void test_random_programs()
             }
             builder.code.push_back(instruction);
             for (int i = 0; i < info.pushes; ++i) builder.code.push_back(ins(op::DROP));
-            expected += cost + static_cast<uint32_t>(info.pops + info.pushes) * kSimple;
+            once += cost + static_cast<uint32_t>(info.pops + info.pushes) * kSimple;
         }
         builder.code.push_back(pb::end());
+        const uint64_t total = once + again + kSimple;  // END
+        const uint32_t expected =
+            total < UINT32_MAX ? static_cast<uint32_t>(total) : UINT32_MAX;
         char message[48];
         std::snprintf(message, sizeof(message), "round %d", round);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(expected, cyclesOf(builder, __LINE__), message);
@@ -347,6 +401,8 @@ int main()
     RUN_TEST(test_a_new_load_does_not_add_up);
     RUN_TEST(test_cost_of_every_instruction);
     RUN_TEST(test_skipped_code_is_counted);
+    RUN_TEST(test_loops_are_counted);
+    RUN_TEST(test_loops_cost_saturates);
     RUN_TEST(test_scopy_cost);
     RUN_TEST(test_seq_cost);
     RUN_TEST(test_call_cost_comes_from_the_block);

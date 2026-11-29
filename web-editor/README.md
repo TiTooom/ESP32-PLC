@@ -71,6 +71,8 @@ button beside the title adds one. The page of a box has:
 
 - its name, its kind (function, block with memory, action) and its removal;
 - its pins and memory values in a **table**;
+- the **loop limit**: how often its loops may go back while the program runs
+  ([code boxes](../docs/code-boxes.md#loops));
 - its **code**, with numbered lines and colours, indented as in C: Enter keeps the
   indentation, a closing brace goes back, Tab and Shift+Tab move the selected lines,
   Escape leaves the field, and a button indents the whole code. What is wrong is listed
@@ -142,7 +144,8 @@ access of a variable, forcing, export and import of a file. Large programs get s
   [program binary](../docs/program-format.md): contacts, comparisons, series, parallels,
   coils, set and reset, the standard blocks, GRAFCET charts
   ([ADR-0012](../docs/adr/0012-grafcet.md)) and [code boxes](../docs/code-boxes.md)
-  ([ADR-0013](../docs/adr/0013-code-boxes.md)). Not yet: components, STRING.
+  ([ADR-0013](../docs/adr/0013-code-boxes.md),
+  [ADR-0014](../docs/adr/0014-loops-while-running.md)). Not yet: components, STRING.
 - `src/ladder/`: the editor and its ladder programs. Without any screen: `edit.ts` changes a network,
   `layout.ts` places its drawing, `zones.ts` the places a tool may go, `editor.ts` holds
   the project, the selection and the way back, `draft.ts` keeps it, `online.ts` works the

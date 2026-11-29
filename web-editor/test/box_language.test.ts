@@ -29,6 +29,7 @@ describe("the code of a box", () => {
     reads("for (int i = 0; i < 10; i++) s += i;");
     reads("for (dint i = 10; i >= 0; i -= 2) { s += i; }");
     reads("for (int i = 0; i <= 4; ++i) ;");
+    reads("for (;;) ; for (i = 0; i != 2; ) ; while (a) ; do ; while (a);");
     reads("x = a ? b : c ? d : e;");
     reads("x = !a && (b || c) != d;");
     reads("x = (int) r + (real) -a * limit(0, b, 10) - abs(c) + min(1, max(2, 3));");
@@ -61,18 +62,14 @@ describe("the code of a box", () => {
     refuses("a = 08x;", "1:5");
     refuses("a = 3000000000;", "1:5");
     refuses("int if = 1;", "1:5");
-    refuses("for (int i = 0; j < 2; i++) ;", "1:17");
-    refuses("for (real i = 0; i < 2; i++) ;", "1:6");
-    refuses("for (int i = 0; i != 2; i++) ;", "1:19");
-    refuses("for (;;) ;", "1:6");
+    refuses("for (int i = 0 i < 2;) ;", "1:16");
+    refuses("for (;) ;", "1:7");
     refuses("a = f(1, 2, 3, 4);", "1:16");
     refuses("a[0] = 1;", "1:2");
     refuses("a.b = 1;", "1:2");
   });
 
   test("refuses what C has and a box does not", () => {
-    refuses("while (a) ;", "1:1", "notSupported");
-    refuses("x = 1;\ndo ; while (a);", "2:1", "notSupported");
     refuses("return;", "1:1", "notSupported");
     refuses("goto end;", "1:1", "notSupported");
     refuses("double x = 1;", "1:1", "notSupported");

@@ -53,6 +53,10 @@ static pb::Instruction sample(uint8_t opcode, int at)
 // `before` values pushed, the instruction, `after` values dropped, END.
 static std::vector<pb::Instruction> around(const pb::OpInfo& info, int before, int after)
 {
+    // A LOOP goes back, and what follows it is reached another way.
+    if (info.code == op::LOOP) {
+        return {ins(op::NOP), pb::push(0), pb::jz(4), pb::loop(0, 1, 0), pb::end()};
+    }
     std::vector<pb::Instruction> code(static_cast<size_t>(before), pb::push(0));
     if (info.code != op::END) {
         code.push_back(sample(info.code, before));
@@ -82,8 +86,8 @@ static void test_opcode_values()
         O::kMax,  O::kEq,   O::kNe,   O::kLt,     O::kLe,      O::kGt,     O::kGe,
         O::kFAdd, O::kFSub, O::kFMul, O::kFDiv,   O::kFNeg,    O::kFAbs,   O::kFMin,
         O::kFMax, O::kFEq,  O::kFNe,  O::kFLt,    O::kFLe,     O::kFGt,    O::kFGe,
-        O::kIToF, O::kFToI, O::kIToInt, O::kIToBool, O::kJmp,  O::kJz,     O::kSetPin,
-        O::kGetPin, O::kCall, O::kSCopy, O::kSEq};
+        O::kIToF, O::kFToI, O::kIToInt, O::kIToBool, O::kJmp,  O::kJz,     O::kLoop,
+        O::kSetPin, O::kGetPin, O::kCall, O::kSCopy, O::kSEq};
     const size_t count = sizeof(values) / sizeof(values[0]);
     TEST_ASSERT_EQUAL_UINT32(sizeof(pb::kOps) / sizeof(pb::kOps[0]), count);
     for (size_t i = 0; i < count; ++i) {
@@ -331,6 +335,57 @@ static void test_bad_jump_targets()
     }
 }
 
+// ---- loops
+
+// NOP, PUSH, JZ to END, then the LOOP at index 3.
+static pb::Binary looping(pb::Instruction loop)
+{
+    return built({ins(op::NOP), pb::push(0), pb::jz(4), loop, pb::end()});
+}
+
+static void test_loops_go_back()
+{
+    // Index 0 and index 1 are reached with an empty stack, as the LOOP is.
+    EXPECT_ACCEPTED(looping(pb::loop(0, 1, 0)), "back to the start");
+    EXPECT_ACCEPTED(looping(pb::loop(0, 1, 1)), "back to the second instruction");
+    EXPECT_ACCEPTED(looping(pb::loop(63, 0xFFFF, 0)), "last counter, largest limit");
+    EXPECT_ACCEPTED(looping(pb::loop(0, 0, 0)), "a loop that may never go back");
+}
+
+static void test_bad_loop_targets()
+{
+    for (int32_t target : {3, 4, 5, -1, 4000, 0x10000, static_cast<int>(INT32_MIN),
+                           static_cast<int>(INT32_MAX)}) {
+        char what[48];
+        std::snprintf(what, sizeof(what), "LOOP to %ld", static_cast<long>(target));
+        EXPECT_ERROR_AT(looping(pb::loop(0, 1, target)), kBadJump, 3, what);
+    }
+}
+
+static void test_loop_counters()
+{
+    for (uint8_t counter : {64, 65, 128, 255}) {
+        EXPECT_ERROR_AT(looping(pb::loop(counter, 1, 0)), kBadOperand, 3, "no such counter");
+    }
+    // Two loops cannot share one counter.
+    EXPECT_ERROR_AT(built({pb::push(0), pb::jz(3), pb::loop(5, 1, 0), pb::push(0), pb::jz(6),
+                           pb::loop(5, 1, 3), pb::end()}),
+                    kBadOperand, 5, "counter used twice");
+    EXPECT_ACCEPTED(built({pb::push(0), pb::jz(3), pb::loop(5, 1, 0), pb::push(0), pb::jz(6),
+                           pb::loop(6, 1, 3), pb::end()}),
+                    "two counters");
+}
+
+static void test_loop_stack_and_reach()
+{
+    // A value is on the stack at the LOOP, none where it goes back to.
+    EXPECT_ERROR(built({pb::push(0), pb::jz(4), pb::push(1), pb::loop(0, 1, 0), pb::end()}),
+                 kStackMismatch, "stack deeper at the LOOP than at its target");
+    // Nothing falls through a LOOP.
+    EXPECT_ERROR(built({ins(op::NOP), pb::loop(0, 1, 0), pb::end()}), kUnreachable,
+                 "after a LOOP");
+}
+
 // ---- END and reachability
 
 static void test_last_instruction_must_be_end()
@@ -375,8 +430,8 @@ static void test_stack_underflow()
 static void test_exact_stack_effect()
 {
     for (const pb::OpInfo& info : pb::kOps) {
-        if (info.code == op::END) {
-            continue;
+        if (info.code == op::END || info.code == op::LOOP) {
+            continue;  // a LOOP takes nothing: see the loops
         }
         const int before = info.pops + 1;
         const int after = before - info.pops + info.pushes;
@@ -502,6 +557,10 @@ int main()
     RUN_TEST(test_string_operands);
     RUN_TEST(test_forward_jumps);
     RUN_TEST(test_bad_jump_targets);
+    RUN_TEST(test_loops_go_back);
+    RUN_TEST(test_bad_loop_targets);
+    RUN_TEST(test_loop_counters);
+    RUN_TEST(test_loop_stack_and_reach);
     RUN_TEST(test_last_instruction_must_be_end);
     RUN_TEST(test_end_in_the_middle);
     RUN_TEST(test_unreachable_instructions);

@@ -10,11 +10,13 @@ import type { Words } from "../ladder/fields.ts";
 import { icon } from "../ladder/icons.ts";
 import { formatValue } from "../ladder/watch.ts";
 import { durationOf } from "../model/condition.ts";
+import { kLoopLimit } from "../model/project.ts";
 import type { BoxKind, BoxPin, CodeBox, VariableType } from "../model/project.ts";
 import type { ProjectError } from "../model/project_check.ts";
 import { helpButton } from "../ui/help.ts";
 import { errorText } from "../ui/text.ts";
 import type { Language, TextKey } from "../ui/text.ts";
+import { kFaultTexts } from "../sim/panel.ts";
 import type { Bench } from "./bench.ts";
 import { closing, enter, format, pieces, shift } from "./code_text.ts";
 import type { Edit } from "./code_text.ts";
@@ -139,7 +141,13 @@ function put(area: HTMLTextAreaElement, edit: Edit): void {
   if (area.value.length - (to - from) + text.length > kMaxCode) return;
   area.setSelectionRange(from, to);
   const command = text === "" ? "delete" : "insertText";
-  if (area.value.slice(from, to) !== text) document.execCommand(command, false, text);
+  const done =
+    area.value.slice(from, to) === text || document.execCommand(command, false, text);
+  // Without the command the text is changed all the same, with no way back.
+  if (!done) {
+    area.setRangeText(text, from, to);
+    area.dispatchEvent(new Event("input"));
+  }
   area.setSelectionRange(start, end);
 }
 
@@ -225,6 +233,16 @@ function code(say: Words, editor: Editor, box: CodeBox, screen: BoxScreen): HTML
           }
         },
         { class: "command" },
+      ),
+      h(
+        "label",
+        { class: "loops" },
+        say("loopLimit"),
+        field("box-loops", String(box.loopLimit ?? kLoopLimit), say("loopLimit"), (typed) => {
+          const read = parseOperand(typed) ?? kLoopLimit; // empty: the usual one
+          const limit = typeof read === "number" ? read : Number.NaN;
+          editor.changeBox(screen.index, { loopLimit: limit });
+        }),
       ),
     ),
     h(
@@ -364,11 +382,7 @@ function bench(say: Words, box: CodeBox, screen: BoxScreen): HTMLElement {
             ? ""
             : say("simFault", {
                 code: say(
-                  simulation.fault === "divisionByZero"
-                    ? "faultDivision"
-                    : simulation.fault === "invalidReal"
-                      ? "faultReal"
-                      : "faultInternal",
+                  kFaultTexts[simulation.fault],
                 ),
               }),
       ),

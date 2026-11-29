@@ -83,6 +83,7 @@ enum class Opcode : uint8_t {
     kIToBool = 0x73,
     kJmp = 0x80,
     kJz = 0x81,
+    kLoop = 0x82,
     kSetPin = 0x90,
     kGetPin = 0x91,
     kCall = 0x92,

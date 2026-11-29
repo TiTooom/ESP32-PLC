@@ -57,7 +57,7 @@ constexpr uint8_t FADD = 0x50, FSUB = 0x51, FMUL = 0x52, FDIV = 0x53, FNEG = 0x5
                   FABS = 0x56, FMIN = 0x57, FMAX = 0x58;
 constexpr uint8_t FEQ = 0x60, FNE = 0x61, FLT = 0x62, FLE = 0x63, FGT = 0x64, FGE = 0x65;
 constexpr uint8_t ITOF = 0x70, FTOI = 0x71, ITOINT = 0x72, ITOBOOL = 0x73;
-constexpr uint8_t JMP = 0x80, JZ = 0x81;
+constexpr uint8_t JMP = 0x80, JZ = 0x81, LOOP = 0x82;
 constexpr uint8_t SETPIN = 0x90, GETPIN = 0x91, CALL = 0x92;
 constexpr uint8_t SCOPY = 0xA0, SEQ = 0xA1;
 }  // namespace op
@@ -122,6 +122,7 @@ constexpr OpInfo kOps[] = {
     {op::ITOBOOL, "ITOBOOL", 1, 1, false, false, false},
     {op::JMP, "JMP", 0, 0, false, false, true},
     {op::JZ, "JZ", 1, 0, false, false, true},
+    {op::LOOP, "LOOP", 0, 0, true, true, true},
     {op::SETPIN, "SETPIN", 1, 0, true, true, false},
     {op::GETPIN, "GETPIN", 0, 1, true, true, false},
     {op::CALL, "CALL", 0, 0, false, true, false},
@@ -166,6 +167,12 @@ inline Instruction call(uint16_t instance) { return ins(op::CALL, 0, instance); 
 inline Instruction scopy(uint16_t destination, int32_t source)
 {
     return ins(op::SCOPY, 0, destination, source);
+}
+
+// Back to `target`, `limit` times a scan at most, counted by the counter `counter`.
+inline Instruction loop(uint8_t counter, uint16_t limit, int32_t target)
+{
+    return ins(op::LOOP, counter, limit, target);
 }
 inline Instruction seq(uint16_t left, int32_t right) { return ins(op::SEQ, 0, left, right); }
 

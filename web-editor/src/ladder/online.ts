@@ -26,6 +26,8 @@ export interface Outcome {
 
 const good = (key: TextKey): Outcome => ({ key, bad: false });
 const bad = (key: TextKey, detail?: string): Outcome => ({ key, detail, bad: true });
+// The reason the board gives for a program that could outlast its share of a scan.
+const kTooSlow = "program too slow for the scan period";
 
 const kErrors: Record<string, TextKey> = {
   unreachable: "unreachable",
@@ -255,9 +257,9 @@ export class Online {
         now.value.program.present &&
         now.value.program.crc === checkOf(binary);
       if (!arrived) {
-        return loaded.error === "refused"
-          ? bad("programRefused", loaded.detail)
-          : failure(loaded.error);
+        if (loaded.error !== "refused") return failure(loaded.error);
+        const slow = loaded.detail === kTooSlow;
+        return bad(slow ? "programSlow" : "programRefused", loaded.detail);
       }
     }
     if (!current()) return null;

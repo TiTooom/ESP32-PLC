@@ -1,8 +1,8 @@
 // The instructions of the code of a box, with the judgement of its names and types.
 //
-// Whole numbers are worked out on 32 bits and bounded when stored in an int. Loops are
-// written out turn by turn, and every jump goes forward, so that every program keeps
-// ending.
+// Whole numbers are worked out on 32 bits and bounded when stored in an int. A loop with
+// constant bounds is written out turn by turn; any other one goes back with a LOOP, which
+// the engine counts: past the limit of the box, the program stops in fault.
 import type { ErrorCode } from "../model/project_check.ts";
 import { Assembler } from "./assembler.ts";
 import { Area, Op, kLimits } from "./binary.ts";
@@ -33,6 +33,8 @@ export interface BoxContext {
   // Counts one turn or one statement: false once the compilation has done enough, so that
   // no code keeps it busy for ever, written or not.
   work(): boolean;
+  limit: number; // how many times a loop may go back in one scan
+  counter(): number | null; // that of a new loop, or null once there are no more
   judging?: boolean; // only to find errors: each loop body is read once
 }
 
@@ -56,6 +58,60 @@ interface Name {
 interface Exit {
   breaks: number[];
   continues: number[] | null; // null: a switch, which "continue" goes through
+}
+
+interface Counted {
+  type: "int" | "dint";
+  name: string;
+  from: number;
+  compare: "<" | "<=" | ">" | ">=";
+  limit: number;
+  delta: number; // added to the variable at each turn
+}
+
+// True if an expression reads a name that `wanted` accepts.
+function reads(expression: Expression, wanted: (name: string) => boolean): boolean {
+  switch (expression.kind) {
+    case "name":
+      return wanted(expression.name);
+    case "unary":
+    case "cast":
+      return reads(expression.of, wanted);
+    case "binary":
+      return reads(expression.left, wanted) || reads(expression.right, wanted);
+    case "choose":
+      return [expression.test, expression.yes, expression.no].some((part) =>
+        reads(part, wanted),
+      );
+    case "call":
+      return expression.args.some((part) => reads(part, wanted));
+    default:
+      return false;
+  }
+}
+
+// True if statements change a name that `wanted` accepts.
+function writes(statements: Statement[], wanted: (name: string) => boolean): boolean {
+  return statements.some((statement) => {
+    switch (statement.kind) {
+      case "assign":
+        return wanted(statement.name);
+      case "if":
+        return writes(statement.yes, wanted) || writes(statement.no, wanted);
+      case "block":
+      case "while":
+        return writes(statement.body, wanted);
+      case "switch":
+        return statement.sections.some((section) => writes(section.body, wanted));
+      case "for": {
+        const { init, step, body } = statement;
+        const around = [init, step].filter((part) => part !== null);
+        return writes([...around, ...body], wanted);
+      }
+      default:
+        return false;
+    }
+  });
 }
 
 const isWhole = (kind: Kind) => kind === "int" || kind === "dint" || kind === "integer";
@@ -308,6 +364,10 @@ class Writer {
       }
       case "for":
         return this.loop(statement);
+      case "while":
+        return statement.after
+          ? this.repeat(statement, null, statement.body, null, statement.test)
+          : this.repeat(statement, statement.test, statement.body, null, null);
       case "block":
         return this.body(statement.body);
     }
@@ -365,22 +425,103 @@ class Writer {
   }
 
   private loop(statement: Statement & { kind: "for" }): boolean {
-    const { report } = this.context;
-    const { name, type, compare, negated } = statement;
-    const constant = (written: Expression): number | null => {
-      const value = this.value(written);
-      if (value === null) return null;
-      if (isWhole(value.kind) && value.constant !== undefined) return value.constant;
-      report("badLoop", written);
-      return null;
+    this.scopes.push(new Map());
+    const counted = this.counted(statement);
+    let left = false;
+    if (counted === null) {
+      const { init, test, body, step } = statement;
+      if (init !== null) this.statement(init);
+      left = this.repeat(statement, test, body, step, null);
+    } else {
+      left = this.unroll(statement, counted);
+    }
+    this.scopes.pop();
+    return left;
+  }
+
+  // A loop that goes back as the program runs: the test before the body (while, for) or
+  // after it (do). "continue" goes to the step, or to the test that follows.
+  private repeat(
+    at: Statement,
+    before: Expression | null,
+    body: Statement[],
+    step: Statement | null,
+    after: Expression | null,
+  ): boolean {
+    const top = this.out.code.length;
+    // A test that is left out is always true; its jump keeps the end of the loop reached.
+    let out: number | null = null;
+    const leaveUnless = (test: Expression | null) => {
+      if (test === null) this.out.push(1);
+      else this.boolean(test);
+      out = this.out.jump(Op.jz, -1);
     };
+    if (after === null) leaveUnless(before);
+    const exit: Exit = { breaks: [], continues: [] };
+    this.exits.push(exit);
+    const left = this.body(body);
+    this.exits.pop();
+    exit.continues!.forEach((jump) => this.out.land(jump));
+    const end = () => {
+      if (step !== null) this.statement(step);
+      if (after !== null) leaveUnless(after);
+      this.back(at, top);
+    };
+    // What nothing reaches is only judged.
+    if (left && exit.continues!.length === 0) {
+      // Where a jump written aside stands is no place of the program.
+      const kept = out;
+      this.aside(end);
+      out = kept;
+    } else end();
+    if (out !== null) this.out.land(out);
+    exit.breaks.forEach((jump) => this.out.land(jump));
+    // A do whose body always leaves it has no test to leave by, only its breaks.
+    return false;
+  }
+
+  private back(at: Place, top: number): void {
+    if (this.judging) return;
+    const counter = this.context.counter();
+    if (counter === null) this.context.report("tooMany", at, "loops");
+    else this.out.back(top, counter, this.context.limit);
+  }
+
+  // The parts of a loop written as "for (int i = a; i < b; i++)", with constants, that its
+  // body leaves alone; null for any other loop.
+  private counted(statement: Statement & { kind: "for" }): Counted | null {
+    const { init, test, step, body } = statement;
+    if (init?.kind !== "declare" || init.constant || init.names.length !== 1) return null;
+    const { type, names } = init;
+    const [{ name, value }] = names as [Declared];
+    if ((type !== "int" && type !== "dint") || value === null) return null;
+    const same = (other: string) => other.toLowerCase() === name.toLowerCase();
+    if (test?.kind !== "binary" || !["<", "<=", ">", ">="].includes(test.op)) return null;
+    if (test.left.kind !== "name" || !same(test.left.name)) return null;
+    if (step?.kind !== "assign" || !same(step.name)) return null;
+    if (step.op !== "+" && step.op !== "-") return null;
+    const bounds = [value, test.right, step.value];
+    if (bounds.some((bound) => reads(bound, same)) || writes(body, same)) return null;
+    const [from, limit, by] = bounds.map((bound) => {
+      const found = this.value(bound);
+      return found !== null && isWhole(found.kind) ? found.constant : undefined;
+    });
+    if (from === undefined || limit === undefined || by === undefined) return null;
+    const compare = test.op as Counted["compare"];
+    return { type, name, from, compare, limit, delta: step.op === "-" ? -by : by };
+  }
+
+  // Writes a counted loop turn by turn.
+  private unroll(statement: Statement & { kind: "for" }, counted: Counted): boolean {
+    const { report } = this.context;
+    const { type, name, from, compare, limit, delta } = counted;
     const breaks: number[] = [];
     // True if nothing goes on to the next turn.
     const turn = (value: number): boolean => {
       const exit: Exit = { breaks, continues: [] };
       this.exits.push(exit);
       this.scopes.push(new Map());
-      this.define(name, { type, constant: value, writable: false }, statement);
+      this.define(name, { type, constant: value, writable: false }, statement.init!);
       const left = this.body(statement.body);
       this.scopes.pop();
       this.exits.pop();
@@ -394,22 +535,18 @@ class Writer {
       return left && !reached;
     };
     // The body of a loop never run, or refused, is read once for its errors.
-    const judge = (value: number) => {
-      this.aside(() => turn(value));
+    const judge = () => {
+      this.aside(() => turn(from));
+      breaks.length = 0; // their places are not those of the program
       return false;
     };
-    const from = constant(statement.from);
-    const limit = constant(statement.limit);
-    const step = constant(statement.step);
-    if (from === null || limit === null || step === null) return judge(from ?? 0);
-    const delta = negated ? -step : step;
     const upwards = compare.startsWith("<");
     const goes = (i: number) =>
       compare === "<" ? i < limit : compare === "<=" ? i <= limit : compare === ">" ? i > limit : i >= limit;
     // Towards the limit, or the loop would never end.
     if (delta === 0 || delta > 0 !== upwards) {
       report("badLoop", statement);
-      return judge(from);
+      return judge();
     }
     const turns: number[] = [];
     for (let i = from; goes(i) && turns.length <= kMaxTurns; i += delta) turns.push(i);
@@ -418,9 +555,9 @@ class Writer {
     const after = turns.length === 0 ? from : turns.at(-1)! + delta;
     if (turns.length > kMaxTurns || !fits(from) || !fits(after)) {
       report("badLoop", statement);
-      return judge(from);
+      return judge();
     }
-    if (turns.length === 0) return judge(from);
+    if (turns.length === 0) return judge();
     if (this.judging) return over(turn(from));
     let left = false;
     for (const value of turns) {
