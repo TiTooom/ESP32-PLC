@@ -788,6 +788,65 @@ footer {
   stroke: var(--accent);
 }
 
+/* The page of a code box. */
+.box-page {
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+
+.box-head,
+.bench .line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.bench label.line {
+  margin: 0;
+}
+
+.editor .bench .command {
+  padding: 0.2rem 0.75rem;
+  border-color: var(--accent);
+}
+
+.box-page h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 1rem;
+}
+
+textarea.code {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 60rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  background: var(--card);
+  color: inherit;
+  font: 14px/1.5 ui-monospace, Consolas, monospace;
+  tab-size: 4;
+  resize: vertical;
+}
+
+.code-errors {
+  margin: 0.25rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.editor .code-errors button {
+  color: var(--warn);
+  font-size: 0.875rem;
+}
+
+.bench output {
+  display: inline-block;
+  min-width: 6rem;
+  font-weight: bold;
+}
+
 .variables {
   padding: 0.75rem;
   overflow-x: auto;

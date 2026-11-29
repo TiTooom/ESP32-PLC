@@ -62,6 +62,23 @@ Giving a step another number renames it in the jumps and conditions that name it
 The program being written is kept **in the browser** ([access](../docs/access.md)):
 clearing the data of the browser loses what was not transferred.
 
+## Code boxes
+
+The list on the left holds the [code boxes](../docs/code-boxes.md) under the programs; the
+button beside the title adds one. The page of a box has:
+
+- its name, its kind (function, block with memory, action) and its removal;
+- its pins and memory values in a **table**;
+- its **code**, with what is wrong listed under it by line and column; a click leads
+  there. A Tab moves the text; leaving the field keeps what was typed;
+- its **test bench**: set the inputs, then one scan, run, pause or restart, and read the
+  outputs and memory values. The box runs alone, in the simulator. A time is typed in
+  milliseconds or as in the code (`1m5s`).
+
+A box is then chosen beside the block tool of the ladder, or called by an action of a
+GRAFCET step (“Run a code box”). Renaming a box or one of its pins is followed by its
+calls and its code. There is no export or import of boxes yet.
+
 ## Simulation
 
 **Simulate** runs the program shown in the browser, with no board: a panel gives the
@@ -120,13 +137,13 @@ access of a variable, forcing, export and import of a file. Large programs get s
   [program binary](../docs/program-format.md): contacts, comparisons, series, parallels,
   coils, set and reset, the standard blocks, GRAFCET charts
   ([ADR-0012](../docs/adr/0012-grafcet.md)) and [code boxes](../docs/code-boxes.md)
-  ([ADR-0013](../docs/adr/0013-code-boxes.md)). Not yet: components, STRING. **The editor
-  cannot write code boxes yet.**
+  ([ADR-0013](../docs/adr/0013-code-boxes.md)). Not yet: components, STRING.
 - `src/ladder/`: the editor and its ladder programs. Without any screen: `edit.ts` changes a network,
   `layout.ts` places its drawing, `zones.ts` the places a tool may go, `editor.ts` holds
   the project, the selection and the way back, `draft.ts` keeps it, `online.ts` works the
   board, `watch.ts` reads the live values. On screen: `view.ts` (the whole), `draw.ts`,
   `popover.ts`, `variables.ts`, `fields.ts`, `icons.ts` and `dom.ts`.
+- `src/boxes/`: the page of a code box (`view.ts`) and its bench (`bench.ts`).
 - `src/api/`: the client of the [web API](../docs/api.md), which checks what it reads, and
   the channel of the live values.
 - `src/ui/`: the page, in English and French. `flow.ts` decides which screen is shown,

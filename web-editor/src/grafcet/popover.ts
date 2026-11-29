@@ -2,7 +2,8 @@
 // field changes the program as soon as it is left.
 import { isFault, parseCondition, stepOf, usesOf } from "../model/condition.ts";
 import { isName } from "../model/project.ts";
-import type { Action, Step, VariableType } from "../model/project.ts";
+import type { Action, CallAction, Step, VariableType } from "../model/project.ts";
+import { parseOperand } from "../ladder/edit.ts";
 import { h } from "../ladder/dom.ts";
 import type { Child } from "../ladder/dom.ts";
 import type { Editor } from "../ladder/editor.ts";
@@ -50,33 +51,110 @@ function stepFields(say: Words, editor: Editor, node: Step): Child[] {
   ];
 }
 
+// What an action does: write a variable, or run a code box if the project has one.
+function kindOf(say: Words, editor: Editor, node: Action): HTMLElement {
+  const [box] = editor.project.boxes ?? [];
+  const options: [string, string][] = [
+    ["continuous", say("actionContinuous")],
+    ["set", say("actionSet")],
+    ["reset", say("actionReset")],
+  ];
+  if (box !== undefined || node.kind === "call") {
+    options.push(["call", say("actionCall")]);
+  }
+  return select("actionKind", node.kind, say("actionKind"), options, (chosen) => {
+    if (chosen === "call") {
+      if (box === undefined) return;
+      const name = editor.freeName(box.name);
+      editor.changePart({ kind: "call", type: box.name, name, pins: {} });
+      return;
+    }
+    const target = node.kind === "call" ? "" : node.target;
+    const former = node.kind === "set" || node.kind === "reset" ? node.on : undefined;
+    editor.changePart(
+      chosen === "continuous"
+        ? { kind: "continuous", target }
+        : { kind: chosen as "set" | "reset", target, on: former ?? "activation" },
+    );
+  });
+}
+
+function callFields(say: Words, editor: Editor, node: CallAction): [Child[], Used[]] {
+  const type = editor
+    .blockTypes()
+    .find((block) => block.type.toLowerCase() === node.type.toLowerCase());
+  const boxes = (editor.project.boxes ?? []).map((box) => box.name);
+  const called = type?.type ?? node.type;
+  // A call whose box is gone still shows its name.
+  if (!boxes.includes(called)) boxes.unshift(called);
+  const fields: Child[] = [
+    kindOf(say, editor, node),
+    h(
+      "label",
+      {},
+      say("boxType"),
+      select(
+        "boxType",
+        called,
+        say("boxType"),
+        boxes.map((name) => [name, name]),
+        // Another box has other pins.
+        (chosen) => editor.changePart({ ...node, type: chosen, pins: {} }),
+      ),
+    ),
+    text("name", say("blockName"), node.name, (typed) =>
+      editor.changePart({ ...node, name: typed.trim() }),
+    ),
+    select(
+      "callOn",
+      node.on ?? "",
+      say("actionOn"),
+      [
+        ["", say("actionContinuous")],
+        ["activation", say("onActivation")],
+        ["deactivation", say("onDeactivation")],
+      ],
+      (chosen) => {
+        const next: CallAction = { ...node, on: chosen as CallAction["on"] };
+        if (chosen === "") delete next.on;
+        editor.changePart(next);
+      },
+    ),
+  ];
+  const used: Used[] = [];
+  for (const pin of type?.pins ?? []) {
+    if (pin.type === "STRING") continue;
+    const key =
+      Object.keys(node.pins).find((k) => k.toLowerCase() === pin.name.toLowerCase()) ??
+      pin.name;
+    const value = node.pins[key];
+    if (value !== undefined) used.push([value, pin.type]);
+    const way = say(pin.direction === "in" ? "pinIn" : "pinOut");
+    fields.push(
+      text(
+        `pin:${pin.name}`,
+        `${pin.name} · ${pin.type} · ${way}`,
+        value === undefined ? "" : String(value),
+        (typed) => {
+          const pins = { ...node.pins };
+          const operand = parseOperand(typed);
+          if (operand === undefined) delete pins[key];
+          else pins[key] = operand;
+          editor.changePart({ ...node, pins });
+        },
+        { list: "plc-names" },
+      ),
+    );
+  }
+  return [fields, used];
+}
+
 function actionFields(
   say: Words,
   editor: Editor,
   node: Exclude<Action, { kind: "call" }>,
 ): [Child[], Used[]] {
-  const kind = select(
-    "actionKind",
-    node.kind,
-    say("actionKind"),
-    [
-      ["continuous", say("actionContinuous")],
-      ["set", say("actionSet")],
-      ["reset", say("actionReset")],
-    ],
-    (chosen) => {
-      const { target } = node;
-      editor.changePart(
-        chosen === "continuous"
-          ? { kind: "continuous", target }
-          : {
-              kind: chosen as "set" | "reset",
-              target,
-              on: node.kind === "continuous" ? "activation" : node.on,
-            },
-      );
-    },
-  );
+  const kind = kindOf(say, editor, node);
   const target = text(
     "target",
     say("target"),
@@ -158,7 +236,7 @@ function fieldsOf(say: Words, editor: Editor, node: ChartNode): [Child[], Used[]
     case "parallel":
       return null;
     case "call":
-      return null;
+      return callFields(say, editor, node);
     default:
       return actionFields(say, editor, node);
   }

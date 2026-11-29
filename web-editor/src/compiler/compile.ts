@@ -1,7 +1,7 @@
 // From the source of a project to the binary that the board runs.
 import { kMaxErrors, parseAddress } from "../model/project.ts";
 import type { Element, Network, Part, Project, Variable } from "../model/project.ts";
-import { checkProject } from "../model/project_check.ts";
+import { checkProject, checkShape } from "../model/project_check.ts";
 import type { ErrorCode, ProjectError } from "../model/project_check.ts";
 import { Assembler } from "./assembler.ts";
 import { Op, TypeCode, emptyProgram, kLimits, writeProgram } from "./binary.ts";
@@ -38,6 +38,9 @@ export interface CompileResult {
   errors: ProjectError[];
   // By the name of a variable, or X and the number of a step, for the live view.
   places: Map<string, VariablePlace>;
+  // By the name of each instance of a code box, in lower case: the cell of each of its
+  // pins and memory values.
+  instances: Map<string, Record<string, VariablePlace>>;
 }
 
 const kAccess = { internal: 0, read: 1, readwrite: 2 };
@@ -206,11 +209,20 @@ function elementsOf(network: Network): [Element, string][] {
   return found;
 }
 
+// The errors in the code of the boxes of a project that is not whole.
+function codeErrors(source: unknown): ProjectError[] {
+  if (checkShape(source).length > 0) return [];
+  const boxes = (source as Project).boxes ?? [];
+  return new Boxes(boxes, new Assembler(), []).judge();
+}
+
 export function compile(source: unknown, options: CompileOptions = {}): CompileResult {
   const checked = checkProject(source);
   const project = checked.project;
   if (project === null) {
-    return { binary: null, errors: checked.errors, places: new Map() };
+    // The code of the boxes is judged all the same: it is written apart from the rest.
+    const errors = [...checked.errors, ...codeErrors(source)].slice(0, kMaxErrors);
+    return { binary: null, errors, places: new Map(), instances: new Map() };
   }
   const errors: ProjectError[] = [];
   const fail = (code: ErrorCode, at: string, program?: string, network?: number) => {
@@ -236,7 +248,8 @@ export function compile(source: unknown, options: CompileOptions = {}): CompileR
   );
   const catalog: unknown = options.blocks === undefined ? kStandardBlocks : options.blocks;
   if (!isCatalog(catalog)) {
-    return { binary: null, errors: [{ code: "badCatalog", at: "" }], places };
+    const errors: ProjectError[] = [{ code: "badCatalog", at: "" }];
+    return { binary: null, errors, places, instances: new Map() };
   }
   const out = new Assembler();
   const boxes = new Boxes(project.boxes ?? [], out, image.data);
@@ -246,6 +259,11 @@ export function compile(source: unknown, options: CompileOptions = {}): CompileR
     variables.set(`x${number}`, { type: "BOOL", area: "D", index, readOnly: true });
   }
   const instances = instancesOf(project, catalog, boxes, image, fail);
+  const boxPlaces = new Map(
+    [...instances].flatMap(([name, { cells }]) =>
+      cells === undefined ? [] : [[name, boxes.places(cells)] as const],
+    ),
+  );
   const missing = new Set<string>(); // addresses of the network that the board lacks
   const names = new Names(variables, instances, (stored, operand) => {
     if (!points.take(stored.area, stored.index)) missing.add(operand);
@@ -309,13 +327,13 @@ export function compile(source: unknown, options: CompileOptions = {}): CompileR
 
   if (errors.length === 0) {
     try {
-      return { binary: writeProgram(image), errors, places };
+      return { binary: writeProgram(image), errors, places, instances: boxPlaces };
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
       fail("tooLarge", "");
     }
   }
-  return { binary: null, errors, places };
+  return { binary: null, errors, places, instances: boxPlaces };
 }
 
 // Where a network uses an operand.

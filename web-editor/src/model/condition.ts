@@ -225,13 +225,16 @@ export function renameInCondition(
   instance: boolean,
 ): string {
   const wanted = from.toLowerCase();
+  const whole = from.includes("."); // one pin of one instance, written "name.pin"
   kToken.lastIndex = 0;
   let result = "";
   let copied = 0;
   for (let found = kToken.exec(text); found !== null; found = kToken.exec(text)) {
     const token = found[1]!;
-    const [name, pin] = token.split(".") as [string, string?];
-    if (name.toLowerCase() !== wanted || (pin !== undefined) !== instance) continue;
+    const [name, pin] = (whole ? [token] : token.split(".")) as [string, string?];
+    if (name.toLowerCase() !== wanted || (!whole && (pin !== undefined) !== instance)) {
+      continue;
+    }
     // A keyword is no name, nor is RE or FE before a parenthesis.
     const edge = /^(re|fe)$/i.test(token) && /^\s*\(/.test(text.slice(kToken.lastIndex));
     if (edge || kKeywords.test(token)) continue;

@@ -3,6 +3,8 @@
 // element. Every text goes in as text. The drawing of a chart is in grafcet/view.ts.
 import type { Status } from "../api/client.ts";
 import type { Live } from "../api/live.ts";
+import { Bench } from "../boxes/bench.ts";
+import { boxPage, offsetOf, paintBench } from "../boxes/view.ts";
 import type { ChartTool } from "../grafcet/edit.ts";
 import type { ChartZone } from "../grafcet/layout.ts";
 import { chartPlace, chartSection, isChartTool, kChartKeys } from "../grafcet/view.ts";
@@ -51,7 +53,7 @@ const kTools: ([Tool, TextKey, string] | null)[] = [
   ["reset", "toolReset", "r"],
 ];
 
-type Page = "program" | "variables" | "board";
+type Page = "program" | "variables" | "board" | "box";
 
 export interface EditorView {
   element: HTMLElement;
@@ -96,11 +98,18 @@ export function createEditorView(
   const simulation = new Simulation();
   let simulating = false; // the drawing shows the simulation, not the board
   let ticking: ReturnType<typeof setInterval> | null = null;
+  let boxShown = 0; // the code box of the page "box"
+  let bench = new Bench(); // that of the box shown
   let words: Words = (key, values) => text(language, key, values);
 
   const draw = () => {
     const say: Words = (key, values) => text(language, key, values);
     words = say;
+    // A box that is gone leaves its page.
+    if (page === "box" && editor.project.boxes?.[boxShown] === undefined) {
+      page = "program";
+      dropBench();
+    }
     // A form belongs to the place it was opened on.
     if (editing !== null && editing !== place()) editing = null;
     boardPlace.hidden = page !== "board";
@@ -188,20 +197,30 @@ export function createEditorView(
   }
   // Runs the scans of the time that passes, while the simulation runs and is seen.
   function tick(): void {
-    if (!element.isConnected || !simulating) return halt();
-    const wasRunning = simulation.running;
-    simulation.advance(kTickMs);
-    if (wasRunning && !simulation.running) {
+    if (!element.isConnected || !going()) return halt();
+    let stopped = false;
+    for (const run of [simulating ? simulation : null, shownBench()?.simulation]) {
+      if (!run?.running) continue;
+      run.advance(kTickMs);
+      stopped ||= !run.running;
+    }
+    if (stopped) {
       clock();
       return draw(); // a fault
     }
     paintPanel(words, element, simulation);
+    paintBench(words, element, bench);
     showValues();
   }
 
+  // The bench runs only while its box is seen.
+  const shownBench = () => (page === "box" ? bench : null);
+  const going = () =>
+    (simulating && simulation.running) || shownBench()?.simulation.running === true;
+
   // Keeps the clock going only while there is something to run.
   function clock(): void {
-    if (simulating && simulation.running) {
+    if (going()) {
       ticking ??= setInterval(tick, kTickMs);
     } else if (ticking !== null) {
       clearInterval(ticking);
@@ -211,7 +230,23 @@ export function createEditorView(
 
   function halt(): void {
     simulation.pause();
+    bench.simulation.pause();
     clock();
+  }
+
+  // What was set and run on the bench is given up.
+  function dropBench(): void {
+    bench.simulation.pause();
+    bench = new Bench();
+  }
+
+  // Shows the page of a box, with a bench of its own.
+  function openBox(index: number): void {
+    if (index !== boxShown) dropBench();
+    boxShown = index;
+    page = "box";
+    tool = null;
+    editing = null;
   }
 
   // A command of the panel of the simulation.
@@ -227,6 +262,17 @@ export function createEditorView(
     step: () => simulate(() => simulation.step()),
     restart: () => simulate(() => simulation.restart()),
     input: (index: number, on: boolean) => simulate(() => simulation.setInput(index, on)),
+  };
+
+  const benchActions = {
+    run: () =>
+      simulate(() =>
+        bench.simulation.running ? bench.simulation.pause() : bench.simulation.run(),
+      ),
+    step: () => simulate(() => bench.simulation.step()),
+    restart: () => simulate(() => bench.simulation.restart()),
+    activate: (on: boolean) => simulate(() => bench.activate(on)),
+    set: (pin: string, value: number | boolean) => simulate(() => bench.set(pin, value)),
   };
 
   const live = listen(told);
@@ -588,6 +634,41 @@ export function createEditorView(
       ),
       h("ul", {}, ...project.programs.map((found, i) => listed(found.name, i))),
       h("p", { class: "order" }, say("runOrder")),
+      h(
+        "div",
+        { class: "head" },
+        h("span", {}, say("boxes")),
+        helpButton("boxes"),
+        iconButton("add", say("addBox"), "add-box", () => {
+          editor.addBox();
+          dropBench();
+          openBox(editor.project.boxes!.length - 1);
+          draw();
+        }),
+      ),
+      h(
+        "ul",
+        {},
+        ...(project.boxes ?? []).map((box, i) =>
+          h(
+            "li",
+            { class: errors.some((error) => error.box === box.name) ? "faulty" : "" },
+            h(
+              "button",
+              {
+                type: "button",
+                "data-box": i,
+                "aria-current": page === "box" && boxShown === i ? "page" : "false",
+                onclick: () => {
+                  openBox(i);
+                  draw();
+                },
+              },
+              box.name,
+            ),
+          ),
+        ),
+      ),
       entry("variables", `${say("variables")} (${project.variables.length})`),
       entry("board", say("boardPage")),
     );
@@ -612,6 +693,9 @@ export function createEditorView(
       );
     });
     // The type of block goes with its tool.
+    const types = editor.blockTypes().map((block) => block.type);
+    // A box renamed or removed leaves the list: the tool takes what the list then shows.
+    if (!types.includes(blockType)) blockType = types[0] ?? "";
     tools.splice(
       4,
       0,
@@ -619,7 +703,7 @@ export function createEditorView(
         "blockType",
         blockType,
         say("blockType"),
-        editor.context.blocks.map((block) => [block.type, block.type]),
+        types.map((type) => [type, type]),
         (chosen) => (blockType = chosen),
       ),
     );
@@ -822,6 +906,19 @@ export function createEditorView(
 
   // Shows the place of an error.
   function show(error: ProjectError): void {
+    if (error.box !== undefined) {
+      const index = editor.project.boxes?.findIndex((box) => box.name === error.box) ?? -1;
+      if (index < 0) return;
+      openBox(index);
+      draw();
+      const area = element.querySelector<HTMLTextAreaElement>("textarea.code");
+      if (area !== null && error.line !== undefined) {
+        const at = offsetOf(area.value, error.line, error.column!);
+        area.focus();
+        area.setSelectionRange(at, at);
+      }
+      return;
+    }
     const program = editor.project.programs.findIndex((p) => p.name === error.program);
     if (editor.project.programs[program]?.language === "grafcet") {
       page = "program";
@@ -855,6 +952,10 @@ export function createEditorView(
 
   function errorList(say: Words, errors: ProjectError[]): HTMLElement {
     const where = (error: ProjectError) => {
+      if (error.box !== undefined) {
+        const { box: name, line } = error;
+        return line === undefined ? name : say("boxPlace", { name, line });
+      }
       if (error.program === undefined) return say("variables");
       const program = editor.project.programs.find((p) => p.name === error.program);
       return program?.language === "grafcet"
@@ -892,7 +993,21 @@ export function createEditorView(
         ? (charted ? chart : section)(say, errors)
         : page === "variables"
           ? [variables(say, editor)]
-          : [];
+          : page === "box"
+            ? [
+                boxPage(say, editor, {
+                  language,
+                  index: boxShown,
+                  bench,
+                  removed: () => {
+                    page = "program";
+                    dropBench();
+                    draw();
+                  },
+                  ...benchActions,
+                }),
+              ]
+            : [];
     return h(
       "div",
       {},

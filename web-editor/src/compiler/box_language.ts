@@ -386,6 +386,38 @@ class Reader {
   }
 }
 
+// The code with a name changed wherever it is read or written; comments are left alone.
+export function renameInCode(code: string, from: string, to: string): string {
+  const wanted = from.toLowerCase();
+  let result = "";
+  let copied = 0;
+  kToken.lastIndex = 0;
+  for (;;) {
+    const found = kToken.exec(code)!;
+    const [, name, , unclosed] = found;
+    if (found[0].trim() === "" || unclosed !== undefined) break;
+    if (name !== undefined && name.toLowerCase() === wanted) {
+      result += code.slice(copied, kToken.lastIndex - name.length) + to;
+      copied = kToken.lastIndex;
+    }
+    // Nothing but spaces and comments is left.
+    if (found.slice(1).every((part) => part === undefined)) break;
+  }
+  return result + code.slice(copied);
+}
+
+// True if the code declares a local value of this name, even where it cannot be read.
+export function declaresLocal(code: string, name: string): boolean {
+  const wanted = name.toLowerCase();
+  const tokens = tokensOf(code);
+  return tokens.some(
+    (token, i) =>
+      i > 0 &&
+      token.text.toLowerCase() === wanted &&
+      kTypes.includes(tokens[i - 1]!.text.toLowerCase()),
+  );
+}
+
 export function readCode(text: string): Statement[] | SyntaxFault {
   if (text.length > kMaxCode) return { code: "tooMany", line: 1, column: 1, found: "" };
   try {

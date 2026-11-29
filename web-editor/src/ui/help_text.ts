@@ -17,6 +17,9 @@ export const kTopics = [
   "step",
   "conditions",
   "actions",
+  "boxes",
+  "code",
+  "bench",
   "errors",
   "board",
   "network",
@@ -280,6 +283,59 @@ const en: Record<Topic, HelpPage> = {
       ],
       "Delayed action: Only if 2s/X1. Limited action: Only if NOT 2s/X1.",
       "In one chart, a variable is either held by its steps, or set to 1 and 0: not both.",
+    ],
+  },
+  boxes: {
+    title: "Code boxes",
+    parts: [
+      "A box is a block of your own: you list its pins, then write what it does in a " +
+        "language close to C.",
+      [
+        ["Function", "inputs to outputs; keeps nothing from one run to the next"],
+        ["Block with memory", "keeps its outputs and memory values"],
+        ["Action", "runs only while it has power, or while its step is active"],
+        ["Input", "given to the box; its code cannot change it"],
+        ["Output", "given back by the box"],
+        ["Memory", "kept by the box, seen by it alone"],
+      ],
+      "In ladder, choose the box beside the block tool. In GRAFCET, give a step an " +
+        "action and choose “Run a code box”. Each use has its own name and values.",
+      "The code only reaches its pins: pass it what it needs.",
+    ],
+  },
+  code: {
+    title: "Writing the code",
+    parts: [
+      [
+        ["pump = level > 80;", "gives a value; ends with ;"],
+        ["total += step;", "adds; also -=, *=, /=, ++, --"],
+        ["int n = 0; real r;", "a local value: bool, int, dint, real, time"],
+        ["if (a) { ... } else { ... }", "a choice"],
+        ["for (int i = 0; i < 8; i++) ...", "a loop with constant bounds, 1000 turns at most"],
+        ["&&  ||  !", "and, or, not"],
+        ["==  !=  <  <=  >  >=", "comparisons"],
+        ["a ? b : c", "b if a is true, else c"],
+        ["abs  min  max  limit", "abs(x), min(a, b), limit(low, x, high)"],
+        ["(int) r   (real) n", "changes the type"],
+        ["500ms  2s  1m30s", "times"],
+        ["// ...   /* ... */", "comments"],
+      ],
+      "No while, no pointer, no array: a program always ends. A division by zero while " +
+        "running stops the board in fault.",
+    ],
+  },
+  bench: {
+    title: "Test bench",
+    parts: [
+      "Tries this box alone, in the browser. Set its inputs, then run it.",
+      [
+        ["Run, Pause", "one scan every 10 ms of simulated time"],
+        ["One scan", "runs the box once"],
+        ["Restart", "memory and outputs back to their start; your inputs stay"],
+        ["Activated", "for an action: it runs only while ticked"],
+      ],
+      "Outputs and memory values show what the box holds after the latest scan.",
+      "A time is typed in milliseconds, or as in the code: 5s, 1m30s.",
     ],
   },
   errors: {
@@ -595,6 +651,60 @@ const fr: Record<Topic, HelpPage> = {
       "Action retardée : Seulement si 2s/X1. Action limitée : Seulement si NOT 2s/X1.",
       "Dans un grafcet, une variable est soit tenue par des étapes, soit mise à 1 et à " +
         "0 : pas les deux.",
+    ],
+  },
+  boxes: {
+    title: "Boîtes de code",
+    parts: [
+      "Une boîte est un bloc à vous : vous listez ses broches, puis écrivez ce qu’elle " +
+        "fait dans un langage proche du C.",
+      [
+        ["Fonction", "des entrées aux sorties ; ne garde rien d’une fois à l’autre"],
+        ["Bloc à mémoire", "garde ses sorties et ses valeurs mémoire"],
+        ["Action", "tourne seulement alimentée, ou tant que son étape est active"],
+        ["Entrée", "donnée à la boîte ; son code ne la change pas"],
+        ["Sortie", "rendue par la boîte"],
+        ["Mémoire", "gardée par la boîte, vue d’elle seule"],
+      ],
+      "En ladder, choisissez la boîte à côté de l’outil bloc. En Grafcet, donnez une " +
+        "action à une étape et choisissez « Lancer une boîte de code ». Chaque emploi a " +
+        "son nom et ses valeurs.",
+      "Le code n’atteint que ses broches : passez-lui ce qu’il lui faut.",
+    ],
+  },
+  code: {
+    title: "Écrire le code",
+    parts: [
+      [
+        ["pump = level > 80;", "donne une valeur ; finit par ;"],
+        ["total += step;", "ajoute ; aussi -=, *=, /=, ++, --"],
+        ["int n = 0; real r;", "une valeur locale : bool, int, dint, real, time"],
+        ["if (a) { ... } else { ... }", "un choix"],
+        ["for (int i = 0; i < 8; i++) ...", "boucle à bornes constantes, 1000 tours au plus"],
+        ["&&  ||  !", "et, ou, non"],
+        ["==  !=  <  <=  >  >=", "comparaisons"],
+        ["a ? b : c", "b si a est vrai, sinon c"],
+        ["abs  min  max  limit", "abs(x), min(a, b), limit(bas, x, haut)"],
+        ["(int) r   (real) n", "change le type"],
+        ["500ms  2s  1m30s", "des temps"],
+        ["// ...   /* ... */", "commentaires"],
+      ],
+      "Pas de while, ni pointeur, ni tableau : un programme finit toujours. Une " +
+        "division par zéro en marche met la carte en défaut.",
+    ],
+  },
+  bench: {
+    title: "Banc d’essai",
+    parts: [
+      "Essaie cette boîte seule, dans le navigateur. Réglez ses entrées, puis lancez.",
+      [
+        ["Marche, Pause", "un cycle toutes les 10 ms simulées"],
+        ["Un cycle", "exécute la boîte une fois"],
+        ["Recommencer", "mémoire et sorties au départ ; vos entrées restent"],
+        ["Activée", "pour une action : elle ne tourne que cochée"],
+      ],
+      "Sorties et mémoires montrent ce que la boîte tient après le dernier cycle.",
+      "Un temps se tape en millisecondes, ou comme dans le code : 5s, 1m30s.",
     ],
   },
   errors: {

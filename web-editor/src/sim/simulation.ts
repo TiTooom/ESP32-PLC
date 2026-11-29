@@ -15,6 +15,7 @@ export class Simulation {
   private binary: Uint8Array | null = null;
   private started = false; // a run has begun since the program or the restart
   private readonly inputs: boolean[] = []; // as set by hand, whatever the program
+  private readonly written = new Map<string, number>(); // other values set by hand
 
   // True once a program is there to run.
   get ready(): boolean {
@@ -35,6 +36,7 @@ export class Simulation {
       return;
     }
     // Nothing of the former program stays, whatever happens next.
+    this.written.clear();
     this.machine = null;
     this.refused = false;
     if (binary !== null) {
@@ -68,7 +70,7 @@ export class Simulation {
   step(): void {
     const { machine } = this;
     if (machine === null || this.fault !== null) return;
-    this.inputs.forEach((on, i) => (machine.inputs[i] = Number(on)));
+    this.apply();
     this.time += kPeriodMs;
     this.started = true;
     try {
@@ -95,6 +97,13 @@ export class Simulation {
     if (this.machine !== null) this.machine.inputs[index] = Number(on);
   }
 
+  // Writes a value at an address such as "M0" or "D3" before each scan, as a program of
+  // a bench needs.
+  set(address: string, value: number): void {
+    this.written.set(address, value);
+    this.machine?.write(address, value);
+  }
+
   // What an output of the board would be: at rest unless a run is under way.
   output(index: number): boolean {
     if (!this.started || this.fault !== null) return false;
@@ -109,11 +118,16 @@ export class Simulation {
     return addresses.map((address) => machine.read(address));
   }
 
+  private apply(): void {
+    const { machine } = this;
+    if (machine === null) return;
+    this.inputs.forEach((on, i) => (machine.inputs[i] = Number(on)));
+    for (const [address, value] of this.written) machine.write(address, value);
+  }
+
   private begin(): void {
     this.machine?.reset();
-    this.inputs.forEach((on, i) => {
-      if (this.machine !== null) this.machine.inputs[i] = Number(on);
-    });
+    this.apply();
     this.fault = null;
     this.time = 0;
     this.started = false;

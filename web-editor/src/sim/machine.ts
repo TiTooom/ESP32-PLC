@@ -89,6 +89,13 @@ export class Machine {
     return areas[found[1] as keyof typeof areas][Number(found[2])] ?? 0;
   }
 
+  // Sets a memory bit or a data cell, as "M0" or "D3". Ignored for anything else.
+  write(address: string, value: number): void {
+    const found = /^(M|D)([0-9]+)$/.exec(address);
+    if (found === null) return;
+    this.store(found[1] === "M" ? Area.m : Area.d, Number(found[2]), value);
+  }
+
   // One run of the program, at a time in milliseconds. Throws a Fault.
   run(now: number): void {
     const { code } = this.program;

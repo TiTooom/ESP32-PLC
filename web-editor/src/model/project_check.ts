@@ -65,6 +65,7 @@ export type ErrorCode =
   | "divisionByZero"
   // Of the editor.
   | "cannotRemove"
+  | "hasMemory"
   // From the compiler.
   | "noSuchPoint"
   | "notSupported"

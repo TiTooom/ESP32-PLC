@@ -3,6 +3,12 @@
 // A change that would give a project the page could not hold is dropped, and `refused`
 // says why. Anything else is kept, finished or not: errors() lists what is left.
 import type { BlockType } from "../compiler/catalog.ts";
+import { describeBox } from "../compiler/boxes.ts";
+import {
+  declaresLocal,
+  isBoxName,
+  renameInCode,
+} from "../compiler/box_language.ts";
 import { compile } from "../compiler/compile.ts";
 import type { BoardPoints, CompileResult } from "../compiler/compile.ts";
 import { flatten } from "../compiler/grafcet.ts";
@@ -12,6 +18,9 @@ import { renameInCondition, stepOf } from "../model/condition.ts";
 import { isName, networksOf, parseAddress } from "../model/project.ts";
 import type {
   Block,
+  BoxPin,
+  CallAction,
+  CodeBox,
   Coil,
   Element,
   GrafcetProgram,
@@ -203,6 +212,14 @@ export class Editor {
     const former = this.partNode();
     if (former === undefined) return;
     let project = this.withChart(replaceIn(this.chart(), this.part!, node));
+    const named = former.kind === "call" ? former.name : undefined;
+    if (node.kind === "call" && node.name !== named) {
+      if (this.taken(node.name, named)) return this.refuse("duplicateName");
+      // What read the former instance reads the new name.
+      if (named !== undefined && isName(node.name)) {
+        project = renameOperands(project, named, node.name, true);
+      }
+    }
     if (node.kind === "step" && former.kind === "step" && node.number !== former.number) {
       const numbers = stepNumbers(this.project);
       if (numbers.includes(node.number)) return this.refuse("duplicateStep");
@@ -367,6 +384,116 @@ export class Editor {
     const { comment: _former, ...bare } = network;
     const next = comment === "" ? bare : { comment, ...bare };
     this.commit({ project: this.withNetwork(index, next) });
+  }
+
+  // The blocks that may be put on a drawing: those of the board, then the code boxes.
+  blockTypes(): BlockType[] {
+    return [...this.context.blocks, ...(this.project.boxes ?? []).map(describeBox)];
+  }
+
+  addBox(): void {
+    const boxes = this.project.boxes ?? [];
+    const names = new Set(boxes.map((box) => box.name.toLowerCase()));
+    let number = boxes.length + 1;
+    while (names.has(`box${number}`)) number++;
+    const added: CodeBox = { name: `Box${number}`, kind: "function", pins: [], code: "" };
+    this.commit({ project: { ...this.project, boxes: [...boxes, added] } });
+  }
+
+  removeBox(index: number): void {
+    const boxes = this.project.boxes ?? [];
+    if (boxes[index] === undefined) return;
+    this.commit({
+      project: { ...this.project, boxes: boxes.filter((_, i) => i !== index) },
+    });
+  }
+
+  // A new name follows into the calls of the box.
+  changeBox(index: number, patch: Partial<Omit<CodeBox, "pins">>): void {
+    const former = this.project.boxes?.[index];
+    if (former === undefined) return;
+    const next: CodeBox = { ...former, ...patch };
+    if (next.kind === "function" && next.pins.some((pin) => pin.direction === "memory")) {
+      return this.refuse("hasMemory");
+    }
+    let project = this.withBox(index, next);
+    if (next.name !== former.name) {
+      if (!isName(next.name)) return this.refuse("badName");
+      const wanted = next.name.toLowerCase();
+      const other = this.blockTypes().some(
+        (block) =>
+          block.type.toLowerCase() === wanted &&
+          block.type.toLowerCase() !== former.name.toLowerCase(),
+      );
+      if (other) return this.refuse("duplicateName");
+      if (!this.sharedName(index)) {
+        project = retyped(project, former.name, next.name);
+      }
+    }
+    this.commit({ project });
+  }
+
+  addPin(index: number): void {
+    const box = this.project.boxes?.[index];
+    if (box === undefined) return;
+    const names = new Set(box.pins.map((pin) => pin.name.toLowerCase()));
+    let number = 1;
+    while (names.has(`pin${number}`)) number++;
+    const added: BoxPin = { name: `pin${number}`, type: "BOOL", direction: "in" };
+    this.commit({ project: this.withBox(index, { ...box, pins: [...box.pins, added] }) });
+  }
+
+  removePin(index: number, pin: number): void {
+    const box = this.project.boxes?.[index];
+    if (box?.pins[pin] === undefined) return;
+    const pins = box.pins.filter((_, i) => i !== pin);
+    this.commit({ project: this.withBox(index, { ...box, pins }) });
+  }
+
+  // A new name follows into the code of the box, its calls and what reads its instances.
+  changePin(index: number, pin: number, patch: Partial<BoxPin>): void {
+    const box = this.project.boxes?.[index];
+    const former = box?.pins[pin];
+    if (box === undefined || former === undefined) return;
+    const next: BoxPin = { ...former, ...patch };
+    const kept = next.direction === "memory";
+    if (!kept || (next.type !== former.type && !fits(next.initial, next.type))) {
+      delete next.initial;
+    }
+    if (patch.initial === undefined && "initial" in patch) delete next.initial;
+    let code = box.code;
+    const renamed = next.name !== former.name;
+    if (renamed) {
+      const wanted = next.name.toLowerCase();
+      if (!isName(next.name) || !isBoxName(next.name)) return this.refuse("badName");
+      if (box.pins.some((held, i) => i !== pin && held.name.toLowerCase() === wanted)) {
+        return this.refuse("duplicateName");
+      }
+      // The pin would become one with the local value.
+      if (wanted !== former.name.toLowerCase() && declaresLocal(code, next.name)) {
+        return this.refuse("duplicateName");
+      }
+      code = renameInCode(code, former.name, next.name);
+    }
+    const pins = box.pins.map((held, i) => (i === pin ? next : held));
+    let project = this.withBox(index, { ...box, pins, code });
+    if (renamed && !this.sharedName(index)) {
+      project = repinned(project, box.name, former.name, next.name);
+    }
+    this.commit({ project });
+  }
+
+  // True if another box has the name of this one: whose calls are whose is not known, and
+  // they are left alone.
+  private sharedName(index: number): boolean {
+    const boxes = this.project.boxes!;
+    const wanted = boxes[index]!.name.toLowerCase();
+    return boxes.some((box, i) => i !== index && box.name.toLowerCase() === wanted);
+  }
+
+  private withBox(index: number, box: CodeBox): Project {
+    const boxes = this.project.boxes!.map((held, i) => (i === index ? box : held));
+    return { ...this.project, boxes };
   }
 
   selectProgram(index: number): void {
@@ -569,7 +696,7 @@ export class Editor {
     for (const listener of this.listeners) listener();
   }
 
-  // True if a variable, a step or a block instance has this name, apart from `own`.
+  // True if a variable, a step or an instance has this name, apart from `own`.
   private taken(name: string, own?: string): boolean {
     const wanted = name.toLowerCase();
     if (wanted === own?.toLowerCase()) return false;
@@ -577,11 +704,12 @@ export class Editor {
     return (
       (step !== null && stepNumbers(this.project).includes(step)) ||
       this.project.variables.some((v) => v.name.toLowerCase() === wanted) ||
-      blocksOf(this.project).some((block) => block.name.toLowerCase() === wanted)
+      instancesOf(this.project).some((held) => held.name.toLowerCase() === wanted)
     );
   }
 
-  private freeName(type: string): string {
+  // A name that nothing has, made from a type.
+  freeName(type: string): string {
     let number = 1;
     while (this.taken(`${type}${number}`)) number++;
     return `${type}${number}`;
@@ -595,8 +723,9 @@ function fits(value: Operand | undefined, type: VariableType): boolean {
   return checkShape(project).length === 0;
 }
 
-function blocksOf(project: Project): Block[] {
-  const found: Block[] = [];
+// The blocks of the networks and the calls of the charts: the instances of a project.
+function instancesOf(project: Project): (Block | CallAction)[] {
+  const found: (Block | CallAction)[] = [];
   const walk = (element: Element) => {
     if (element.kind === "block") found.push(element);
     else if (element.kind === "series") element.items.forEach(walk);
@@ -607,8 +736,83 @@ function blocksOf(project: Project): Block[] {
       walk(network.logic);
       for (const output of network.outputs) if (output.when !== undefined) walk(output.when);
     }
+    if (program.language !== "grafcet") continue;
+    for (const { step } of flatten(program.chart).steps) {
+      for (const action of step.actions ?? []) {
+        if (action.kind === "call") found.push(action);
+      }
+    }
   }
   return found;
+}
+
+// The project with every block and call of its programs changed by `changed`.
+function withInstances(
+  project: Project,
+  changed: <T extends Block | CallAction>(instance: T) => T,
+): Project {
+  const element = (node: Element): Element => {
+    if (node.kind === "block") return changed(node);
+    if (node.kind === "series") return { ...node, items: node.items.map(element) };
+    if (node.kind === "parallel") return { ...node, branches: node.branches.map(element) };
+    return node;
+  };
+  const part = (held: Part): Part => {
+    if (held.kind === "choice" || held.kind === "parallel") {
+      return { ...held, branches: held.branches.map((branch) => branch.map(part)) };
+    }
+    if (held.kind !== "step" || held.actions === undefined) return held;
+    const actions = held.actions.map((action) =>
+      action.kind === "call" ? changed(action) : action,
+    );
+    return { ...held, actions };
+  };
+  const programs = project.programs.map((program): Program =>
+    program.language === "grafcet"
+      ? { ...program, chart: program.chart.map(part) }
+      : {
+          ...program,
+          networks: program.networks.map((network) => ({
+            ...network,
+            logic: element(network.logic),
+            outputs: network.outputs.map((output) =>
+              output.when === undefined ? output : { ...output, when: element(output.when) },
+            ),
+          })),
+        },
+  );
+  return { ...project, programs };
+}
+
+// The project with the calls of a box under its new name.
+function retyped(project: Project, from: string, to: string): Project {
+  const wanted = from.toLowerCase();
+  return withInstances(project, (held) =>
+    held.type.toLowerCase() === wanted ? { ...held, type: to } : held,
+  );
+}
+
+// The project with a pin of a box under its new name: in its calls, and in what reads the
+// pin of an instance.
+function repinned(project: Project, type: string, from: string, to: string): Project {
+  const called = instancesOf(project).filter(
+    (held) => held.type.toLowerCase() === type.toLowerCase(),
+  );
+  const wanted = from.toLowerCase();
+  let next = withInstances(project, (held) => {
+    if (held.type.toLowerCase() !== type.toLowerCase()) return held;
+    const pins = Object.fromEntries(
+      Object.entries(held.pins).map(([pin, operand]) => [
+        pin.toLowerCase() === wanted ? to : pin,
+        operand,
+      ]),
+    );
+    return { ...held, pins };
+  });
+  for (const { name } of called) {
+    next = renameOperands(next, `${name}.${from}`, `${name}.${to}`, true);
+  }
+  return next;
 }
 
 // The numbers of the steps of every chart, each as often as it is used.
@@ -647,6 +851,10 @@ function renameOperands(
   const wanted = from.toLowerCase();
   const renamed = <T extends Operand>(operand: T): T => {
     if (typeof operand !== "string") return operand;
+    // One pin of one instance, written "name.pin".
+    if (from.includes(".")) {
+      return (operand.toLowerCase() === wanted ? to : operand) as T;
+    }
     const [name, pin] = operand.split(".") as [string, string?];
     if (name.toLowerCase() !== wanted || (pin !== undefined) !== instance) return operand;
     return (pin === undefined ? to : `${to}.${pin}`) as T;

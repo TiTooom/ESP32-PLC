@@ -529,6 +529,18 @@ describe("what is refused in a box", () => {
     assert.deepEqual(failures(one(code)), ["tooLarge logic", "tooLarge F 1:33"]);
   });
 
+  test("the code is judged while the rest of the project is unfinished", () => {
+    const source = project(
+      [box("F", "function", [], "oops;")],
+      [],
+      ladder(rung({ kind: "contact", operand: "" })),
+    );
+    assert.deepEqual(failures(source), [
+      "badOperand logic.operand",
+      "badSyntax F 1:5",
+    ]);
+  });
+
   test("the code of a box that no program uses", () => {
     const source = project([box("F", "function", [], "oops;")], [], ladder());
     assert.deepEqual(failures(source), ["badSyntax F 1:5"]);

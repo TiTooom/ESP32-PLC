@@ -74,6 +74,18 @@ export class Boxes {
     return cells;
   }
 
+  // The data cell of each pin and memory value of an instance, by pin name.
+  places(cells: number[]): Record<string, { area: "D"; index: number }> {
+    const { box, memory } = this.owned.get(cells)!;
+    const held = [
+      ...wired(box).map((pin, i): [string, number] => [pin.name, cells[i]!]),
+      ...kept(box).map((pin, i): [string, number] => [pin.name, memory[i]!]),
+    ];
+    return Object.fromEntries(
+      held.map(([name, index]) => [name, { area: "D" as const, index }]),
+    );
+  }
+
   // Writes the code of an instance, whose inputs are already in their cells.
   run({ cells }: Instance): void {
     const { box, memory } = this.owned.get(cells!)!;

@@ -51,14 +51,19 @@ export function declarations(say: Words, editor: Editor, used: Used[]): HTMLElem
 }
 
 function blockFields(say: Words, editor: Editor, node: Block): [Child[], Used[]] {
-  const type = editor.context.blocks.find((block) => block.type === node.type);
+  const type = editor
+    .blockTypes()
+    .find((block) => block.type.toLowerCase() === node.type.toLowerCase());
   const name = field("name", node.name, say("blockName"), (typed) =>
     editor.change({ ...node, name: typed.trim() }),
   );
   const fields: Child[] = [h("label", {}, say("blockName"), name)];
   const used: Used[] = [];
+  // An action takes no power into a pin.
   const power = (direction: PinInfo["direction"]) =>
-    type?.pins.find((pin) => pin.direction === direction && pin.type === "BOOL");
+    type?.action === true
+      ? undefined
+      : type?.pins.find((pin) => pin.direction === direction && pin.type === "BOOL");
   for (const pin of type?.pins ?? []) {
     if (pin === power("in") || pin === power("out") || pin.type === "STRING") continue;
     const key =

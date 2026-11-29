@@ -117,6 +117,11 @@ describe("help in a browser", { skip: missing }, () => {
     await tab.key("Escape");
   });
 
+  test("explains the code boxes, their code and their bench", async () => {
+    await click(`[data-action="add-box"]`);
+    for (const topic of ["boxes", "code", "bench"] as const) await open(topic);
+  });
+
   test("explains the variables and the page of the board", async () => {
     await click(`[data-page="variables"]`);
     await open("variables");
