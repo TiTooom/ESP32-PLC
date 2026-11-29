@@ -33,6 +33,9 @@ describe("the code of a box", () => {
     reads("x = !a && (b || c) != d;");
     reads("x = (int) r + (real) -a * limit(0, b, 10) - abs(c) + min(1, max(2, 3));");
     reads("t = 1m30s + 500ms; r = 2.5;");
+    reads("const float k = 1e-3f; int i, j = 0x1F; a &= b; a |= c; a ^= d;");
+    reads("switch (a) { case 1: case 2: break; default: { break; } } switch (b) {}");
+    reads("if (a) break; else continue;");
     assert.equal(reads("a = 1;\nb = 2;").length, 2);
   });
 
@@ -71,8 +74,8 @@ describe("the code of a box", () => {
     refuses("while (a) ;", "1:1", "notSupported");
     refuses("x = 1;\ndo ; while (a);", "2:1", "notSupported");
     refuses("return;", "1:1", "notSupported");
-    refuses("if (a) break;", "1:8", "notSupported");
-    refuses("float x = 1;", "1:1", "notSupported");
+    refuses("goto end;", "1:1", "notSupported");
+    refuses("double x = 1;", "1:1", "notSupported");
     refuses("static int x;", "1:1", "notSupported");
     refuses("int* p;", "1:4");
   });
@@ -92,6 +95,7 @@ describe("the code of a box", () => {
     const pieces = [
       "a", " ", "\n", "(", ")", "{", "}", ";", "=", "+", "-", "if", "else", "for", "int",
       "1", "2.5", "2s", "++", "<", "?", ":", ",", "&&", "!", "/*", "*/", "//", "é", "\"",
+      "switch", "case", "default", "break", "continue", "const", "float", "&=", "1e", ".", "0x",
     ];
     for (let i = 0; i < 5000; i++) {
       let text = "";

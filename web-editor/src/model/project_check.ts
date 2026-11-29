@@ -61,6 +61,8 @@ export type ErrorCode =
   // Of the code of a box.
   | "badSyntax"
   | "badLoop"
+  | "badSwitch"
+  | "badBreak"
   | "badCall"
   | "divisionByZero"
   // Of the editor.

@@ -1,11 +1,18 @@
 // The instructions of the code of a box, with the judgement of its names and types.
 //
 // Whole numbers are worked out on 32 bits and bounded when stored in an int. Loops are
-// written out turn by turn, so that every program keeps ending.
+// written out turn by turn, and every jump goes forward, so that every program keeps
+// ending.
 import type { ErrorCode } from "../model/project_check.ts";
 import { Assembler } from "./assembler.ts";
 import { Area, Op, kLimits } from "./binary.ts";
-import type { BoxType, Expression, Place, Statement } from "./box_language.ts";
+import type {
+  BoxType,
+  Declared,
+  Expression,
+  Place,
+  Statement,
+} from "./box_language.ts";
 
 export const kMaxTurns = 1000; // of one loop
 
@@ -42,7 +49,13 @@ interface Name {
   type: BoxType;
   cell?: number;
   writable: boolean;
-  constant?: number; // the variable of a loop, during one turn
+  constant?: number; // known while compiling: a constant, or the variable of a loop
+}
+
+// The jumps out of a loop or a switch, to be landed once it is written.
+interface Exit {
+  breaks: number[];
+  continues: number[] | null; // null: a switch, which "continue" goes through
 }
 
 const isWhole = (kind: Kind) => kind === "int" || kind === "dint" || kind === "integer";
@@ -115,7 +128,9 @@ class Writer {
   private out: Assembler;
   private readonly context: BoxContext;
   private readonly scopes: Map<string, Name>[] = [new Map()];
-  private readonly locals = new Map<Statement, number>(); // the cell of each declaration
+  // The cell of each declaration, and of the value of each switch.
+  private readonly cells = new Map<Declared | Statement, number>();
+  private exits: Exit[] = []; // of the loops and switches around what is written
   private full = false;
   private deep = false; // the stack has been said to be passed
   private judging: boolean;
@@ -129,11 +144,16 @@ class Writer {
     }
   }
 
-  body(statements: Statement[]): void {
+  // Writes statements one after the other. True if the run never goes past them.
+  body(statements: Statement[]): boolean {
     this.scopes.push(new Map());
+    let left = false;
     for (const statement of statements) {
       if (!this.spend(statement)) break;
-      this.statement(statement);
+      // What follows a break or a continue is only judged: the engine refuses code that
+      // nothing reaches.
+      if (left) this.aside(() => this.statement(statement));
+      else left = this.statement(statement);
       if (!this.deep && this.out.peak() > kLimits.stackDepth) {
         this.deep = true;
         this.context.report("tooComplex", statement);
@@ -142,6 +162,30 @@ class Writer {
       if (this.out.code.length >= kLimits.instructions) this.stop(statement);
     }
     this.scopes.pop();
+    return left;
+  }
+
+  // Judges code that is not part of the program: written into code that is thrown away.
+  private aside(write: () => void): void {
+    const kept = { out: this.out, judging: this.judging, exits: this.exits };
+    this.out = new Assembler();
+    this.judging = true;
+    this.exits = kept.exits.map(({ continues }) => ({
+      breaks: [],
+      continues: continues && [],
+    }));
+    write();
+    ({ out: this.out, judging: this.judging, exits: this.exits } = kept);
+  }
+
+  // The cell kept for a part of the tree, the same one each time it is written.
+  private cellOf(part: Declared | Statement): number {
+    let cell = this.cells.get(part);
+    if (cell === undefined) {
+      cell = this.context.allocate();
+      this.cells.set(part, cell);
+    }
+    return cell;
   }
 
   private stop(at: Place): void {
@@ -174,76 +218,153 @@ class Writer {
     this.out.emit(Op.store, -1, Area.d, cell);
   }
 
-  private statement(statement: Statement): void {
+  private declaration(type: BoxType, constant: boolean, declared: Declared): void {
+    const { name, value: written } = declared;
+    // The value is read before the name exists.
+    const value = written === null ? null : this.value(written);
+    const fits = value === null || assignable(type, value);
+    if (!fits) this.context.report("typeMismatch", declared, name);
+    const what: Name = { type, writable: !constant };
+    if (constant && fits && value?.constant !== undefined) {
+      // A constant known while compiling takes no cell.
+      what.constant = value.constant;
+    } else {
+      what.cell = this.cellOf(declared);
+      if (written === null) {
+        this.out.push(0);
+        this.store(what.cell);
+      } else if (value !== null && fits) {
+        this.put(value, type);
+        this.store(what.cell);
+      }
+    }
+    this.define(name, what, declared);
+  }
+
+  // True if the run never goes past this statement.
+  private statement(statement: Statement): boolean {
     const { report } = this.context;
     switch (statement.kind) {
-      case "declare": {
-        const { type, name, value: written } = statement;
-        let cell = this.locals.get(statement);
-        if (cell === undefined) {
-          cell = this.context.allocate();
-          this.locals.set(statement, cell);
+      case "declare":
+        for (const declared of statement.names) {
+          this.declaration(statement.type, statement.constant, declared);
         }
-        // The value is read before the name exists.
-        const value = written === null ? null : this.value(written);
-        if (value !== null && !assignable(type, value)) {
-          report("typeMismatch", statement, name);
-        } else if (written === null) {
-          this.out.push(0);
-          this.store(cell);
-        } else if (value !== null) {
-          this.put(value, type);
-          this.store(cell);
-        }
-        this.define(name, { type, cell, writable: true }, statement);
-        break;
-      }
+        return false;
       case "assign": {
         const target = this.find(statement.name);
         let value = this.value(statement.value);
         if (target === undefined) {
           report("unknownName", statement, statement.name);
-          return;
+          return false;
         }
         if (!target.writable) {
           report("notWritable", statement, statement.name);
-          return;
+          return false;
         }
-        if (value !== null && statement.op !== null) {
-          value = this.binary(statement.op, this.read(target), value, statement);
+        const { op } = statement;
+        if (value !== null && op !== null) {
+          value =
+            op === "&" || op === "|" || op === "^"
+              ? this.bits(op, this.read(target), value, statement)
+              : this.binary(op, this.read(target), value, statement);
         }
-        if (value === null) return;
+        if (value === null) return false;
         if (!assignable(target.type, value)) {
           report("typeMismatch", statement, statement.name);
-          return;
+          return false;
         }
         this.put(value, target.type);
         this.store(target.cell!);
-        break;
+        return false;
       }
       case "if": {
         this.boolean(statement.test);
         const skip = this.out.jump(Op.jz, -1);
-        this.body(statement.yes);
+        const yes = this.body(statement.yes);
         if (statement.no.length === 0) {
           this.out.land(skip);
-          break;
+          return false;
         }
-        const end = this.out.jump(Op.jmp, 0);
+        const end = yes ? null : this.out.jump(Op.jmp, 0);
         this.out.land(skip);
-        this.body(statement.no);
-        this.out.land(end);
-        break;
+        const no = this.body(statement.no);
+        if (end !== null) this.out.land(end);
+        return yes && no;
+      }
+      case "switch":
+        return this.select(statement);
+      case "break":
+      case "continue": {
+        const exit = [...this.exits].reverse().find(
+          (held) => statement.kind === "break" || held.continues !== null,
+        );
+        if (exit === undefined) {
+          report("badBreak", statement, statement.kind);
+          return false;
+        }
+        const jumps = statement.kind === "break" ? exit.breaks : exit.continues!;
+        jumps.push(this.out.jump(Op.jmp, 0));
+        return true;
       }
       case "for":
-        this.loop(statement);
-        break;
+        return this.loop(statement);
       case "block":
-        this.body(statement.body);
+        return this.body(statement.body);
     }
   }
 
-  private loop(statement: Statement & { kind: "for" }): void {
+  // The value is held in a cell, compared with each case in turn; the sections follow one
+  // another, so that one without a break goes on into the next.
+  private select(statement: Statement & { kind: "switch" }): boolean {
+    const { report } = this.context;
+    const value = this.value(statement.value);
+    if (value !== null && !isWhole(value.kind)) {
+      report("typeMismatch", statement.value, "switch");
+    }
+    const cell = this.cellOf(statement);
+    if (value !== null && isWhole(value.kind)) {
+      value.push("dint");
+      this.store(cell);
+    }
+    const labels = new Set<number>();
+    let others = false; // a default was met
+    const enter = statement.sections.map((section) => {
+      if (section.label === null) {
+        if (others) report("badSwitch", section);
+        others = true;
+        return null;
+      }
+      const label = this.value(section.label);
+      if (label === null) return null;
+      const { constant, kind } = label;
+      if (!isWhole(kind) || constant === undefined || labels.has(constant)) {
+        report("badSwitch", section.label);
+        return null;
+      }
+      labels.add(constant);
+      this.out.emit(Op.load, 1, Area.d, cell);
+      this.out.push(constant);
+      this.out.emit(Op.ne, -1);
+      return this.out.jump(Op.jz, -1); // taken when equal
+    });
+    // Taken when no case is equal.
+    const otherwise = this.out.jump(Op.jmp, 0);
+    const exit: Exit = { breaks: [], continues: null };
+    // "continue" goes through the switch, to the loop around it.
+    this.exits.push(exit);
+    let left = true;
+    statement.sections.forEach((section, i) => {
+      const jump = section.label === null ? otherwise : enter[i]!;
+      if (jump !== null) this.out.land(jump);
+      left = this.body(section.body);
+    });
+    this.exits.pop();
+    if (!others) this.out.land(otherwise);
+    exit.breaks.forEach((jump) => this.out.land(jump));
+    return others && left && exit.breaks.length === 0;
+  }
+
+  private loop(statement: Statement & { kind: "for" }): boolean {
     const { report } = this.context;
     const { name, type, compare, negated } = statement;
     const constant = (written: Expression): number | null => {
@@ -253,19 +374,29 @@ class Writer {
       report("badLoop", written);
       return null;
     };
-    const turn = (value: number) => {
+    const breaks: number[] = [];
+    // True if nothing goes on to the next turn.
+    const turn = (value: number): boolean => {
+      const exit: Exit = { breaks, continues: [] };
+      this.exits.push(exit);
       this.scopes.push(new Map());
       this.define(name, { type, constant: value, writable: false }, statement);
-      this.body(statement.body);
+      const left = this.body(statement.body);
       this.scopes.pop();
+      this.exits.pop();
+      exit.continues!.forEach((jump) => this.out.land(jump));
+      return left && exit.continues!.length === 0;
+    };
+    // Where the run goes once the loop is over; false: it always goes there.
+    const over = (left: boolean) => {
+      const reached = breaks.length > 0;
+      breaks.forEach((jump) => this.out.land(jump));
+      return left && !reached;
     };
     // The body of a loop never run, or refused, is read once for its errors.
     const judge = (value: number) => {
-      const kept = { out: this.out, judging: this.judging };
-      this.out = new Assembler();
-      this.judging = true;
-      turn(value);
-      [this.out, this.judging] = [kept.out, kept.judging];
+      this.aside(() => turn(value));
+      return false;
     };
     const from = constant(statement.from);
     const limit = constant(statement.limit);
@@ -290,11 +421,28 @@ class Writer {
       return judge(from);
     }
     if (turns.length === 0) return judge(from);
-    if (this.judging) return turn(from);
+    if (this.judging) return over(turn(from));
+    let left = false;
     for (const value of turns) {
       if (!this.spend(statement)) break;
-      turn(value);
+      left = turn(value);
+      // The turns that nothing reaches are not written.
+      if (left) break;
     }
+    return over(left);
+  }
+
+  // &=, |= and ^= of booleans: both sides are worked out, as in C.
+  private bits(op: "&" | "|" | "^", left: Value, right: Value, at: Place): Value | null {
+    if (left.kind !== "bool" || right.kind !== "bool") {
+      this.context.report("typeMismatch", at, `${op}=`);
+      return null;
+    }
+    return this.computed("bool", () => {
+      left.push("bool");
+      right.push("bool");
+      this.out.emit(op === "&" ? Op.and : op === "|" ? Op.or : Op.xor, -1);
+    });
   }
 
   // A value pushed to be stored: bounded if the place is narrow.

@@ -41,11 +41,23 @@ export type BinaryOp =
   | "/"
   | "%";
 
+// One name of a declaration, with the value it is given.
+export type Declared = Place & { name: string; value: Expression | null };
+
+// The values of a switch from one of its cases to the next one; label null: "default".
+export type Section = Place & { label: Expression | null; body: Statement[] };
+
+// Of the booleans only, in an assignment.
+export type BitOp = "&" | "|" | "^";
+
 export type Statement = Place &
   (
-    | { kind: "declare"; type: BoxType; name: string; value: Expression | null }
+    | { kind: "declare"; type: BoxType; constant: boolean; names: Declared[] }
     // op: null for "=", else the operation made with the former value.
-    | { kind: "assign"; name: string; op: BinaryOp | null; value: Expression }
+    | { kind: "assign"; name: string; op: BinaryOp | BitOp | null; value: Expression }
+    | { kind: "switch"; value: Expression; sections: Section[] }
+    | { kind: "break" }
+    | { kind: "continue" }
     | { kind: "if"; test: Expression; yes: Statement[]; no: Statement[] }
     | {
         kind: "for";
@@ -75,10 +87,14 @@ interface Token extends Place {
   kind: "name" | "number" | "sign" | "end" | "bad";
 }
 
-const kTypes: readonly string[] = ["bool", "int", "dint", "real", "time"];
+// "float" is another word for "real".
+const kTypes: readonly string[] = ["bool", "int", "dint", "real", "float", "time"];
 // Words of C that the language does not have.
-const kUnsupported = /^(while|do|return|break|continue|switch|case|goto|void|struct|float|double|char|long|short|unsigned|static|const)$/;
-const kKeywords = /^(if|else|for|true|false|bool|int|dint|real|time)$/;
+const kUnsupported =
+  /^(while|do|return|goto|void|struct|union|enum|typedef|sizeof|double|char|long|short|signed|unsigned|static)$/;
+const kKeywords =
+  /^(if|else|for|switch|case|default|break|continue|const|true|false|bool|int|dint|real|float|time)$/;
+const typeNamed = (word: string) => (word === "float" ? "real" : word) as BoxType;
 
 // True for a name that code may give to a pin or a local value.
 export const isBoxName = (name: string) => {
@@ -89,7 +105,12 @@ export const isBoxName = (name: string) => {
 
 // Spaces and comments, then a word, a number with its units, a sign, or any character.
 const kToken =
-  /(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*(?:([A-Za-z_][A-Za-z0-9_]*)|([0-9][0-9A-Za-z_]*(?:\.[0-9A-Za-z_]*)*)|(\/\*)|(\|\||&&|==|!=|<=|>=|\+\+|--|\+=|-=|\*=|\/=|%=|[-+*/%<>=!?:;,(){}])|(\S))?/y;
+  /(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*(?:([A-Za-z_][A-Za-z0-9_]*)|((?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[eE][-+][0-9]+[fF]?|(?:[0-9]|\.[0-9])[0-9A-Za-z_]*(?:\.[0-9A-Za-z_]*)*)|(\/\*)|(\|\||&&|==|!=|<=|>=|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|[-+*/%<>=!?:;,(){}])|(\S))?/y;
+
+const kHex = /^0[xX][0-9A-Fa-f]+$/;
+// A number with a point or an exponent, which may end with an "f".
+const kFraction =
+  /^(?:(?:[0-9]+\.[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|[0-9]+[eE][-+]?[0-9]+)[fF]?$/;
 
 function tokensOf(text: string): Token[] {
   const tokens: Token[] = [];
@@ -227,20 +248,67 @@ class Reader {
       return { ...at, kind: "if", test, yes, no };
     }
     if (this.accept("for")) return this.loop(at);
+    if (this.accept("switch")) return this.choice(at);
+    if (token.text === "break" || token.text === "continue") {
+      this.next++;
+      this.expect(";");
+      return { ...at, kind: token.text };
+    }
+    const constant = this.accept("const");
+    if (constant || kTypes.includes(this.peek().text)) {
+      return this.declaration(at, constant);
+    }
     const found = this.simple(at);
     this.expect(";");
     return found;
   }
 
-  // A declaration or a change of a value.
+  // int a, b = 2; after "const" if constant, which asks for each value.
+  private declaration(at: Place, constant: boolean): Statement {
+    const type = this.take();
+    if (!kTypes.includes(type.text)) this.fail(type);
+    const names: Declared[] = [];
+    do {
+      const token = this.name();
+      // The first name is said where the declaration starts.
+      const place = names.length === 0 ? at : { line: token.line, column: token.column };
+      if (constant && this.peek().text !== "=") this.fail(this.peek());
+      const value = this.accept("=") ? this.expression() : null;
+      names.push({ ...place, name: token.text, value });
+    } while (this.accept(","));
+    this.expect(";");
+    return { ...at, kind: "declare", type: typeNamed(type.text), constant, names };
+  }
+
+  private choice(at: Place): Statement {
+    this.expect("(");
+    const value = this.expression();
+    this.expect(")");
+    this.expect("{");
+    return this.nested(() => {
+      const sections: Section[] = [];
+      while (!this.accept("}")) {
+        const token = this.peek();
+        const { line, column, text } = token;
+        if (text === "case" || text === "default") {
+          this.next++;
+          const label = text === "case" ? this.expression() : null;
+          this.expect(":");
+          sections.push({ line, column, label, body: [] });
+        } else {
+          // Nothing runs before the first case.
+          const held = sections.at(-1);
+          if (held === undefined || token.kind === "end") this.fail(token);
+          held.body.push(this.statement());
+        }
+      }
+      return { ...at, kind: "switch", value, sections };
+    });
+  }
+
+  // A change of a value.
   private simple(at: Place): Statement {
     const token = this.peek();
-    if (kTypes.includes(token.text)) {
-      this.next++;
-      const name = this.name().text;
-      const value = this.accept("=") ? this.expression() : null;
-      return { ...at, kind: "declare", type: token.text as BoxType, name, value };
-    }
     const one: Expression = { ...at, kind: "number", value: 1, fraction: false };
     if (token.text === "++" || token.text === "--") {
       this.next++;
@@ -252,8 +320,9 @@ class Reader {
     if (sign.text === "++" || sign.text === "--") {
       return { ...at, kind: "assign", name, op: sign.text === "++" ? "+" : "-", value: one };
     }
-    if (!["=", "+=", "-=", "*=", "/=", "%="].includes(sign.text)) this.fail(sign);
-    const op = sign.text === "=" ? null : (sign.text[0] as BinaryOp);
+    const signs = ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="];
+    if (!signs.includes(sign.text)) this.fail(sign);
+    const op = sign.text === "=" ? null : (sign.text[0] as BinaryOp | BitOp);
     return { ...at, kind: "assign", name, op, value: this.expression() };
   }
 
@@ -338,7 +407,7 @@ class Reader {
     }
     if (token.text === "(" && kTypes.includes(this.peek(1).text) && this.peek(2).text === ")") {
       this.next += 3;
-      const to = this.tokens[this.next - 2]!.text as BoxType;
+      const to = typeNamed(this.tokens[this.next - 2]!.text);
       return this.nested(() => ({ line, column, kind: "cast", to, of: this.unary() }));
     }
     return this.primary();
@@ -357,9 +426,9 @@ class Reader {
       return { ...at, kind: "bool", value: text === "true" };
     }
     if (token.kind === "number") {
-      if (/^[0-9]+(\.[0-9]+)?$/.test(text)) {
-        const value = Number(text);
-        const fraction = text.includes(".");
+      const fraction = kFraction.test(text);
+      if (fraction || kHex.test(text) || /^[0-9]+$/.test(text)) {
+        const value = Number(fraction ? text.replace(/[fF]$/, "") : text);
         const held = fraction
           ? Number.isFinite(Math.fround(value))
           : value <= 2147483647;
@@ -410,12 +479,25 @@ export function renameInCode(code: string, from: string, to: string): string {
 export function declaresLocal(code: string, name: string): boolean {
   const wanted = name.toLowerCase();
   const tokens = tokensOf(code);
-  return tokens.some(
-    (token, i) =>
-      i > 0 &&
-      token.text.toLowerCase() === wanted &&
-      kTypes.includes(tokens[i - 1]!.text.toLowerCase()),
-  );
+  for (let i = 0; i < tokens.length - 1; i++) {
+    // A type in brackets is a cast, which declares nothing.
+    if (!kTypes.includes(tokens[i]!.text.toLowerCase())) continue;
+    for (let at = i + 1; at < tokens.length; at++) {
+      const token = tokens[at]!;
+      if (token.kind !== "name") break;
+      if (token.text.toLowerCase() === wanted) return true;
+      // To the next name of the same declaration, past the value of this one.
+      let depth = 0;
+      for (at++; at < tokens.length - 1; at++) {
+        const { text } = tokens[at]!;
+        if (depth === 0 && (text === "," || text === ";" || text === ")")) break;
+        if (text === "(") depth++;
+        else if (text === ")") depth--;
+      }
+      if (tokens[at]!.text !== ",") break;
+    }
+  }
+  return false;
 }
 
 export function readCode(text: string): Statement[] | SyntaxFault {

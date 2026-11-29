@@ -7,124 +7,26 @@ import { compile } from "../src/compiler/compile.ts";
 import type {
   Action,
   BoxKind,
-  BoxPin,
-  CodeBox,
-  Element,
-  Network,
   Operand,
-  Program,
-  Project,
-  Variable,
   VariableType,
 } from "../src/model/project.ts";
 import { checkProject } from "../src/model/project_check.ts";
+import {
+  box,
+  call,
+  computes,
+  failures,
+  ladder,
+  one,
+  pin,
+  project,
+  rung,
+  runs,
+  value,
+} from "./boxed.ts";
 import { bit, first, grafcet, input, jump, output, step, when } from "./charts.ts";
-import { compilerFound, runOnEngine } from "./engine.ts";
-import type { Step as Scan } from "./engine.ts";
+import { compilerFound } from "./engine.ts";
 import { randomFrom } from "./random.ts";
-
-const pin = (
-  direction: BoxPin["direction"],
-  type: VariableType,
-  name: string,
-  initial?: BoxPin["initial"],
-): BoxPin => (initial === undefined ? { name, type, direction } : { name, type, direction, initial });
-const box = (name: string, kind: BoxKind, pins: BoxPin[], code: string): CodeBox => ({
-  name,
-  kind,
-  pins,
-  code,
-});
-const value = (name: string, type: VariableType, initial?: number): Variable =>
-  initial === undefined ? { name, type } : { name, type, initial };
-
-const call = (type: string, name: string, pins: Record<string, Operand>): Element => ({
-  kind: "block",
-  type,
-  name,
-  pins,
-});
-const rung = (logic: Element, ...targets: string[]): Network => ({
-  logic,
-  outputs: (targets.length === 0 ? ["spare"] : targets).map((target) => ({
-    kind: "coil",
-    target,
-  })),
-});
-const ladder = (...networks: Network[]): Program => ({
-  name: "Main",
-  language: "ladder",
-  networks,
-});
-const wire: Element = { kind: "series", items: [] };
-
-function project(boxes: CodeBox[], variables: Variable[], ...programs: Program[]): Project {
-  return {
-    format: 1,
-    name: "Test",
-    board: "board",
-    variables: [...variables, bit("spare")],
-    programs,
-    boxes,
-  };
-}
-
-function runs(source: Project, scans: Scan[]): void {
-  const { binary, errors } = compile(source);
-  assert.deepEqual(errors, []);
-  assert.equal(runOnEngine(binary!, scans), null);
-}
-
-// A function box run once in a ladder network, its outputs written into variables of the
-// same names with a "_" before.
-function computes(
-  code: string,
-  inputs: [VariableType, string, number][],
-  outputs: [VariableType, string][],
-  expected: Record<string, number>,
-): void {
-  const pins = [
-    ...inputs.map(([type, name]) => pin("in", type, name)),
-    ...outputs.map(([type, name]) => pin("out", type, name)),
-  ];
-  const variables = [
-    ...inputs.map(([type, name, initial]) =>
-      type === "BOOL" ? bit(`_${name}`, { initial: initial !== 0 }) : value(`_${name}`, type, initial),
-    ),
-    ...outputs.map(([type, name]) => value(`_${name}`, type)),
-  ];
-  const wired = Object.fromEntries(
-    [...inputs, ...outputs].map(([, name]) => [name, `_${name}`]),
-  );
-  // A boolean input takes the power; it is named so only when it comes after the first.
-  const firstBool = inputs.find(([type]) => type === "BOOL")?.[1];
-  const firstOut = outputs.find(([type]) => type === "BOOL")?.[1];
-  const power: Element = firstBool === undefined ? wire : { kind: "contact", operand: `_${firstBool}` };
-  if (firstBool !== undefined) delete wired[firstBool];
-  const source = project(
-    [box("F", "function", pins, code)],
-    variables,
-    ladder({
-      logic: { kind: "series", items: [power, call("F", "f", wired)] },
-      outputs: [{ kind: "coil", target: firstOut === undefined ? "spare" : `_${firstOut}` }],
-    }),
-  );
-  runs(source, [
-    {
-      expect: Object.fromEntries(
-        Object.entries(expected).map(([name, result]) => [`_${name}`, result]),
-      ),
-    },
-  ]);
-}
-
-const failures = (source: Project) => {
-  const result = compile(source);
-  assert.equal(result.binary, null);
-  return result.errors.map((e) =>
-    e.box === undefined ? `${e.code} ${e.at}` : `${e.code} ${e.box} ${e.line}:${e.column}`,
-  );
-};
 
 describe("the code of a box on the engine", { skip: !compilerFound }, () => {
   test("whole numbers: operations, clamp and wrap", () => {
@@ -429,13 +331,6 @@ test("random expressions give on the engine what they say", { skip: !compilerFou
 });
 
 describe("what is refused in a box", () => {
-  const one = (code: string, pins: BoxPin[] = []) =>
-    project(
-      [box("F", "function", [pin("in", "INT", "n"), pin("out", "INT", "q"), ...pins], code)],
-      [value("v", "INT")],
-      ladder(rung(call("F", "f", { n: 1, q: "v" }))),
-    );
-
   test("names and types, where they are", () => {
     const refused = (code: string, ...expected: string[]) =>
       assert.deepEqual(failures(one(code)), expected, code);

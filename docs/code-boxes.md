@@ -61,8 +61,8 @@ Keywords are lower case; names ignore the case of letters. `//` and `/* */` are 
 |---|---|---|
 | `bool` | BOOL | `true`, `false` |
 | `int` | INT | -32768 to 32767 |
-| `dint` | DINT | 32 bits, written constants up to 2147483647 |
-| `real` | REAL | 32-bit floating point |
+| `dint` | DINT | 32 bits, written constants up to 2147483647 (or in hexadecimal, `0x7FFF`) |
+| `real`, `float` | REAL | 32-bit floating point: `2.5`, `.5`, `1e-3`, `1.5f` |
 | `time` | TIME | milliseconds: `500ms`, `2s`, `1m30s` |
 
 - Whole numbers are **worked out on 32 bits** and bounded to the limits of an `int` when
@@ -80,14 +80,25 @@ Keywords are lower case; names ignore the case of letters. `//` and `/* */` are 
 
 | Form | |
 |---|---|
-| `int n;`, `real r = 0.5;` | a local value, zero at first; its name hides no other |
+| `int n;`, `real r = 0.5;`, `int a, b = 2;` | local values, zero at first; a name hides no other |
+| `const int N = 8;` | a value that is never changed, given at once |
 | `a = b;`, `a += b;` (`-=`, `*=`, `/=`, `%=`), `a++;`, `--a;` | change a value; not an input |
-| `if (c) ... else ...` | `c` is a `bool` |
+| `a &= b;`, `a \|= b;`, `a ^= b;` | of booleans only; both sides are worked out |
+| `if (c) ... else if (d) ... else ...` | `c` and `d` are `bool` |
+| `switch (n) { case 1: ... break; default: ... }` | see Switch |
+| `break;`, `continue;` | leave a loop or a switch; go on with the next turn of a loop |
 | `for (int i = 0; i < 10; i++) ...` | see Loops |
 | `{ ... }` | a group |
 
-There is no `while`, `do`, `return`, `break`, `continue`, `switch`, pointer, array, text
-nor function of your own.
+There is no `while`, `do`, `return`, bit operator, pointer, array, text nor function of
+your own. Unlike in C, names ignore the case of letters.
+
+### Switch
+
+As in C: the value is a whole number, each `case` has its own constant (a number or a
+`const`), there is one `default` at most, and a case without `break` goes on into the next
+one. Nothing stands before the first case. A local value declared in a case is known in
+that case only.
 
 ### Expressions
 
@@ -115,6 +126,8 @@ Refused when compiling, with the line and the column in the box:
 | `unknownName`, `duplicateName`, `notWritable` | names |
 | `typeMismatch`, `notBoolean`, `badCall` | types and values of a function |
 | `badLoop` | a loop that does not meet the rules above |
+| `badSwitch` | a case without its own constant whole value, or a second `default` |
+| `badBreak` | `break` outside a loop and a switch, `continue` outside a loop |
 | `divisionByZero` | a divisor written as zero |
 | `tooDeep`, `tooMany`, `tooComplex`, `tooLarge` | limits: nesting 32, text, stack of the engine, size of the program |
 
