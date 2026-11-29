@@ -21,7 +21,12 @@ export interface Watched {
   truncated: boolean; // the program holds more than the board watches
 }
 
-export function watched(program: Program, places: CompileResult["places"]): Watched {
+// limit: how many the board watches; the simulation has no limit.
+export function watched(
+  program: Program,
+  places: CompileResult["places"],
+  limit = kMaxWatched,
+): Watched {
   const byName = new Map(
     [...places].map(([name, place]) => [name.toLowerCase(), `${place.area}${place.index}`]),
   );
@@ -33,7 +38,7 @@ export function watched(program: Program, places: CompileResult["places"]): Watc
     const point = operand.startsWith("%") ? parseAddress(operand.toUpperCase()) : null;
     const address = point === null ? byName.get(key) : `${point.area}${point.index}`;
     if (address === undefined || found.has(key)) return;
-    if (found.size < kMaxWatched) found.set(key, address);
+    if (found.size < limit) found.set(key, address);
     else truncated = true;
   };
   const walk = (element: Element) => {

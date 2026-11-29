@@ -6,6 +6,7 @@ export const kTopics = [
   "start",
   "access",
   "transfer",
+  "simulation",
   "programs",
   "variables",
   "ladder",
@@ -79,6 +80,25 @@ const en: Record<Topic, HelpPage> = {
       ],
       "Live values show only when your program is the same as the board’s. After a stop, " +
         "the drawing keeps the last values.",
+    ],
+  },
+  simulation: {
+    title: "Simulation",
+    parts: [
+      "Runs the program shown here in this browser, without the board: nothing is sent " +
+        "to it, and no real output moves.",
+      [
+        ["Run, Pause", "one scan every 10 ms of simulated time; Pause freezes all"],
+        ["One scan", "runs the program once"],
+        ["Restart", "back to the start: initial values, initial steps"],
+        ["Inputs", "click one to switch it on or off"],
+        ["Outputs", "lit when the program drives them"],
+      ],
+      "The drawing is lit as with a board. A change of the program starts it again; a " +
+        "program with errors cannot run.",
+      "The simulation does not know your wiring, nor how long your board takes: a " +
+        "program that runs here may be refused as too slow. Analog inputs stay at zero. " +
+        "Try on the board before trusting a program.",
     ],
   },
   programs: {
@@ -371,6 +391,25 @@ const fr: Record<Topic, HelpPage> = {
       ],
       "Les valeurs en direct ne s’affichent que si votre programme est identique à celui " +
         "de la carte. Après un arrêt, le dessin garde les dernières valeurs.",
+    ],
+  },
+  simulation: {
+    title: "Simulation",
+    parts: [
+      "Exécute le programme affiché dans ce navigateur, sans la carte : rien ne lui est " +
+        "envoyé, aucune vraie sortie ne bouge.",
+      [
+        ["Marche, Pause", "un cycle toutes les 10 ms simulées ; Pause fige tout"],
+        ["Un cycle", "exécute le programme une fois"],
+        ["Recommencer", "retour au début : valeurs initiales, étapes initiales"],
+        ["Entrées", "cliquez pour en activer ou couper une"],
+        ["Sorties", "allumées quand le programme les pilote"],
+      ],
+      "Le dessin s’allume comme avec une carte. Un changement du programme le fait " +
+        "recommencer ; un programme avec des erreurs ne tourne pas.",
+      "La simulation ne connaît ni votre câblage ni le temps que prend la carte : un " +
+        "programme qui tourne ici peut y être refusé car trop lent. Les entrées " +
+        "analogiques restent à zéro. Essayez sur la carte avant de vous y fier.",
     ],
   },
   programs: {

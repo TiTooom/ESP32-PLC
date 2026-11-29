@@ -69,6 +69,9 @@ describe("help in a browser", { skip: missing }, () => {
 
   test("explains the parts of the editor", async () => {
     for (const topic of ["transfer", "programs", "ladder", "errors"] as const) await open(topic);
+    await click(`[data-action="simulate"]`);
+    await open("simulation");
+    await click(`[data-action="simulate"]`);
   });
 
   test("opens from a form, which stays, and closes by Escape alone", async () => {

@@ -9,6 +9,8 @@ import { chartPlace, chartSection, isChartTool, kChartKeys } from "../grafcet/vi
 import { paintChart } from "../grafcet/watch.ts";
 import { networksOf } from "../model/project.ts";
 import type { ProjectError } from "../model/project_check.ts";
+import { paintPanel, simulationPanel } from "../sim/panel.ts";
+import { Simulation } from "../sim/simulation.ts";
 import { helpButton } from "../ui/help.ts";
 import { errorText, text } from "../ui/text.ts";
 import type { Language, TextKey } from "../ui/text.ts";
@@ -34,6 +36,7 @@ import { zonesOf } from "./zones.ts";
 import type { Zone } from "./zones.ts";
 
 const kMinWidth = 640; // of a network drawing: the coils of short ones line up
+const kTickMs = 100; // between two paintings of a simulation that runs
 
 // The tools, with their key; null parts those of elements from those of outputs.
 const kTools: ([Tool, TextKey, string] | null)[] = [
@@ -90,9 +93,14 @@ export function createEditorView(
   let asked: Watched | null = null; // what the live view asks for
   let values: number[] | null = null; // its latest answer
   let drawnState = "off"; // of the live view, as the bar shows it
+  const simulation = new Simulation();
+  let simulating = false; // the drawing shows the simulation, not the board
+  let ticking: ReturnType<typeof setInterval> | null = null;
+  let words: Words = (key, values) => text(language, key, values);
 
   const draw = () => {
     const say: Words = (key, values) => text(language, key, values);
+    words = say;
     // A form belongs to the place it was opened on.
     if (editing !== null && editing !== place()) editing = null;
     boardPlace.hidden = page !== "board";
@@ -117,6 +125,17 @@ export function createEditorView(
 
   // Values are asked for only while the drawing shows the very program of the board.
   function follow(): void {
+    if (simulating) {
+      // The program shown here, as the board would get it.
+      simulation.load(editor.binary());
+      asked =
+        page === "program"
+          ? watched(editor.project.programs[editor.program]!, editor.places(), Infinity)
+          : null;
+      live.watch([]);
+      clock(); // the program may just have stopped running
+      return;
+    }
     const wanted =
       page === "program" &&
       element.isConnected &&
@@ -130,9 +149,14 @@ export function createEditorView(
 
   // Puts the latest values on the boxes drawn, or takes them away.
   function showValues(): void {
+    const given = simulating
+      ? asked === null
+        ? null
+        : simulation.values(asked.addresses)
+      : values;
     const read =
-      values !== null && asked !== null && values.length === asked.operands.length
-        ? reading(editor.project.variables, asked.operands, values)
+      given !== null && asked !== null && given.length === asked.operands.length
+        ? reading(editor.project.variables, asked.operands, given)
         : null;
     const program = editor.project.programs[editor.program]!;
     if (program.language === "grafcet") return paintChart(element, program.chart, read);
@@ -162,6 +186,49 @@ export function createEditorView(
       showValues();
     }
   }
+  // Runs the scans of the time that passes, while the simulation runs and is seen.
+  function tick(): void {
+    if (!element.isConnected || !simulating) return halt();
+    const wasRunning = simulation.running;
+    simulation.advance(kTickMs);
+    if (wasRunning && !simulation.running) {
+      clock();
+      return draw(); // a fault
+    }
+    paintPanel(words, element, simulation);
+    showValues();
+  }
+
+  // Keeps the clock going only while there is something to run.
+  function clock(): void {
+    if (simulating && simulation.running) {
+      ticking ??= setInterval(tick, kTickMs);
+    } else if (ticking !== null) {
+      clearInterval(ticking);
+      ticking = null;
+    }
+  }
+
+  function halt(): void {
+    simulation.pause();
+    clock();
+  }
+
+  // A command of the panel of the simulation.
+  function simulate(change: () => void): void {
+    change();
+    clock();
+    draw();
+  }
+
+  const panelActions = {
+    run: () =>
+      simulate(() => (simulation.running ? simulation.pause() : simulation.run())),
+    step: () => simulate(() => simulation.step()),
+    restart: () => simulate(() => simulation.restart()),
+    input: (index: number, on: boolean) => simulate(() => simulation.setInput(index, on)),
+  };
+
   const live = listen(told);
   const online = connect(draw);
   editor.listen(draw);
@@ -341,6 +408,24 @@ export function createEditorView(
       h("span", { class: "gap" }),
       ...commands(say),
       helpButton("transfer"),
+      h("span", { class: "gap" }),
+      h(
+        "button",
+        {
+          type: "button",
+          "data-action": "simulate",
+          title: say("simulate"),
+          "aria-pressed": simulating ? "true" : "false",
+          onclick: () => {
+            simulating = !simulating;
+            if (simulating) simulation.restart();
+            else halt();
+            draw();
+          },
+        },
+        icon("simulate"),
+        say("simulate"),
+      ),
       h("span", { class: "gap" }),
       h(
         "span",
@@ -811,7 +896,17 @@ export function createEditorView(
     return h(
       "div",
       {},
-      h("div", { class: "head-bars" }, top(say, errors), confirmation(say)),
+      h(
+        "div",
+        { class: "head-bars" },
+        top(say, errors),
+        confirmation(say),
+        // The program is loaded before the panel tells about it.
+        simulating
+          ? (simulation.load(editor.binary()),
+            simulationPanel(say, editor, simulation, panelActions))
+          : null,
+      ),
       tree(say, errors),
       h(
         "main",
@@ -874,6 +969,7 @@ export function createEditorView(
       draw();
     },
     leave() {
+      halt();
       editing = null;
       tool = null;
       live.watch([]);
@@ -889,6 +985,7 @@ export function createEditorView(
       draw();
     },
     close() {
+      halt();
       document.removeEventListener("keydown", keys);
       document.removeEventListener("pointerup", release);
       document.removeEventListener("visibilitychange", follow);

@@ -127,6 +127,52 @@ dd {
   margin: 0;
 }
 
+/* The simulation: its commands and the points of the board. */
+.sim {
+  padding: 0.4rem 0.75rem;
+  border-bottom: 2px dashed var(--accent);
+  background: var(--card);
+  font-size: 0.875rem;
+}
+
+section.sim:not(.home, .errors) {
+  max-width: none;
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  border-width: 0 0 2px;
+  border-radius: 0;
+}
+
+.sim .line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.2rem 0;
+}
+
+.editor .sim .command {
+  padding: 0.15rem 0.75rem;
+  border-color: var(--accent);
+}
+
+.sim .point {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+}
+
+.editor .sim button.point {
+  border-color: var(--line);
+}
+
+.editor .sim button.point[aria-pressed="true"],
+.sim .lamp.on {
+  border-color: var(--live);
+  background: var(--live);
+  color: var(--on-accent);
+}
+
 /* The "?" buttons and their windows. */
 button.help,
 .editor button.help,

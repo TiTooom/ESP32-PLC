@@ -7,6 +7,7 @@ export type Icon =
   | Tool
   | ChartTool
   | "addChart"
+  | "simulate"
   | "undo"
   | "redo"
   | "delete"
@@ -51,6 +52,7 @@ const kIcons: Record<Icon, [path: string, letters?: string]> = {
   jump: ["M12 3 V19 M6 13 L12 20 L18 13"],
   action: ["M1 12 H6 M6 6 H23 V18 H6 Z M10 12 H19"],
   addChart: ["M4 3 H14 V13 H4 Z M9 13 V20 M17 13 V23 M12 18 H22"],
+  simulate: ["M3 4 H21 V17 H3 Z M8 21 H16 M12 17 V21 M10 8 L15 10.5 L10 13 Z"],
 };
 
 export function icon(name: Icon): SVGElement {

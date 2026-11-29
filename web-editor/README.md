@@ -62,6 +62,21 @@ Giving a step another number renames it in the jumps and conditions that name it
 The program being written is kept **in the browser** ([access](../docs/access.md)):
 clearing the data of the browser loses what was not transferred.
 
+## Simulation
+
+**Simulate** runs the program shown in the browser, with no board: a panel gives the
+inputs of the board, to click, its outputs, and Run, Pause, One scan and Restart. The
+drawing is lit as with a board, without the limit of 64 values. Nothing is sent to the
+board. A change of the program starts it again; a program with errors cannot run.
+
+The simulator (`src/sim/`) reads the very binary that the board would get and runs it as
+the engine does: `machine.ts` is the virtual machine, `blocks.ts` the standard blocks,
+`simulation.ts` the run, `panel.ts` the screen. The tests compare it with the engine of
+the firmware on random programs and projects. It does not know the wiring, the duration
+of a scan on the chip, a retained value, or a component, and analog inputs stay at zero.
+It does not check a program as the board does: one that runs here may be refused as too
+slow. Pause freezes the outputs as they are, while a stop of a board puts them at rest.
+
 ## The board
 
 The top bar works the board ([ADR-0011](../docs/adr/0011-editor-and-board.md)):

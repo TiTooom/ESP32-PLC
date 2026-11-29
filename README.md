@@ -137,7 +137,10 @@ Code boxes ([a language close to C](docs/code-boxes.md)), called from ladder net
 GRAFCET steps: the compiler is written and tested on a PC, **the editor cannot write them
 yet**.
 
-Not implemented yet: the editor of code boxes, simulation, components in the editor,
+Simulation: the program shown in the editor runs in the browser, without the board, with
+inputs to click. Compared with the engine in the tests.
+
+Not implemented yet: the editor of code boxes, components in the editor,
 forcing, network values, OPC UA, Modbus.
 
 ### Scan cycle
@@ -298,7 +301,8 @@ python firmware/scripts/board_profile.py
 4. Web ladder editor and live view. Written and tested on a PC: editor, transfer, run
    and stop, live values, settings. To be tried on a board.
 5. GRAFCET: editor and live view. Written and tested on a PC. To be tried on a board.
-6. Code boxes and simulation in the browser. Compiler written and tested on a PC.
+6. Code boxes and simulation in the browser. Compiler and simulation written and tested
+   on a PC; editor of the boxes to do.
 7. Network protocols: OPC UA, Modbus, TCP text client.
 8. Other ESP32 chips and first release.
 
