@@ -3,6 +3,8 @@ import type { ErrorCode } from "../model/project_check.ts";
 
 const en = {
   language: "Français", // on the button that leads to the other language
+  help: "Help",
+  helpClose: "Close",
   loading: "Loading…",
   unreachable: "The board does not answer. New attempts are made.",
   retry: "Try now",
@@ -226,6 +228,8 @@ export type TextKey = keyof typeof en;
 
 const fr: Record<TextKey, string> = {
   language: "English",
+  help: "Aide",
+  helpClose: "Fermer",
   loading: "Chargement…",
   unreachable: "La carte ne répond pas. De nouveaux essais ont lieu.",
   retry: "Essayer maintenant",

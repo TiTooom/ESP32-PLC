@@ -3,6 +3,8 @@
 import type { PinInfo } from "../compiler/catalog.ts";
 import { isName } from "../model/project.ts";
 import type { Block, Operand, VariableType } from "../model/project.ts";
+import { helpButton } from "../ui/help.ts";
+import type { Topic } from "../ui/help_text.ts";
 import type { TextKey } from "../ui/text.ts";
 import { h } from "./dom.ts";
 import type { Child } from "./dom.ts";
@@ -172,6 +174,7 @@ export function form(
   say: Words,
   at: { x: number; y: number; key: string },
   close: () => void,
+  topic: Topic,
   content: Child[],
 ): HTMLElement {
   return h(
@@ -188,7 +191,13 @@ export function form(
       },
     },
     ...content,
-    h("button", { type: "submit", class: "ok", "data-action": "close" }, say("ok")),
+    h(
+      "div",
+      { class: "foot" },
+      // First the button that closes: Enter in a field presses the first of the form.
+      h("button", { type: "submit", class: "ok", "data-action": "close" }, say("ok")),
+      helpButton(topic),
+    ),
   );
 }
 
@@ -202,5 +211,8 @@ export function popover(
   const fields = node === undefined ? null : fieldsOf(say, editor, node);
   if (fields === null) return null;
   const [shown, used] = fields;
-  return form(say, at, close, [...shown, declarations(say, editor, used)]);
+  const kind = node!.kind;
+  const topic =
+    kind === "block" ? "blocks" : kind === "contact" || kind === "compare" ? "operands" : "coils";
+  return form(say, at, close, topic, [...shown, declarations(say, editor, used)]);
 }

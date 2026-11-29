@@ -1,6 +1,7 @@
 // A GRAFCET program on screen: its tools, its drawing and the form of what is selected.
 import type { Part } from "../model/project.ts";
 import type { ProjectError } from "../model/project_check.ts";
+import { helpButton } from "../ui/help.ts";
 import type { TextKey } from "../ui/text.ts";
 import { h } from "../ladder/dom.ts";
 import type { Child } from "../ladder/dom.ts";
@@ -79,6 +80,7 @@ function palette(say: Words, editor: Editor, screen: ChartScreen): HTMLElement {
       { class: "hint" },
       say(screen.tool === null ? "hintChart" : "hintChartPlace"),
     ),
+    helpButton("grafcet"),
   );
 }
 

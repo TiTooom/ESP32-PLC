@@ -187,7 +187,7 @@ describe("board worked from the page", { skip: missing }, () => {
     await click("transfer");
     assert.equal(await exists(".confirm"), true);
     await tab.click(`[data-page="board"]`);
-    await tab.click(`.board-page .card button`);
+    await tab.click(`.board-page .card > button`);
     await tab.until(`!document.querySelector(".editor")`);
     await tab.read(`(() => {
       const form = document.querySelector("form");

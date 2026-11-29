@@ -9,6 +9,7 @@ import { chartPlace, chartSection, isChartTool, kChartKeys } from "../grafcet/vi
 import { paintChart } from "../grafcet/watch.ts";
 import { networksOf } from "../model/project.ts";
 import type { ProjectError } from "../model/project_check.ts";
+import { helpButton } from "../ui/help.ts";
 import { errorText, text } from "../ui/text.ts";
 import type { Language, TextKey } from "../ui/text.ts";
 import { h, update } from "./dom.ts";
@@ -339,6 +340,7 @@ export function createEditorView(
       ),
       h("span", { class: "gap" }),
       ...commands(say),
+      helpButton("transfer"),
       h("span", { class: "gap" }),
       h(
         "span",
@@ -485,6 +487,7 @@ export function createEditorView(
         "div",
         { class: "head" },
         h("span", { title: say("runOrder") }, say("programs")),
+        helpButton("programs"),
         iconButton("add", say("addProgram"), "add-program", () => {
           page = "program";
           rung = null;
@@ -548,6 +551,7 @@ export function createEditorView(
         editor.selection !== null,
       ),
       h("span", { class: "hint" }, tool === null ? say("hintEdit") : say("hintPlace")),
+      helpButton("ladder"),
     );
   }
 
@@ -791,6 +795,7 @@ export function createEditorView(
           ),
         ),
       ),
+      helpButton("errors"),
     );
   }
 
@@ -824,8 +829,8 @@ export function createEditorView(
 
   // Heard on the whole page: the element that had the focus may be gone after a change.
   const keys = (event: KeyboardEvent) => {
-    // A view that is not on screen hears nothing.
-    if (!element.isConnected) return;
+    // A view that is not on screen hears nothing, nor one under a window of help.
+    if (!element.isConnected || document.querySelector("dialog[open]") !== null) return;
     if (event.key === "Escape") {
       if (editing !== null) shut(true);
       else if (tool !== null) take(null);

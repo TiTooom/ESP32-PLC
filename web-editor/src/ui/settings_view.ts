@@ -4,6 +4,8 @@ import { h, update } from "../ladder/dom.ts";
 import type { Child } from "../ladder/dom.ts";
 import { check, field, select } from "../ladder/fields.ts";
 import type { Words } from "../ladder/fields.ts";
+import { helpButton } from "./help.ts";
+import type { Topic } from "./help_text.ts";
 import type { Settings } from "./settings.ts";
 import { text } from "./text.ts";
 import type { Language, TextKey } from "./text.ts";
@@ -38,6 +40,9 @@ export function createSettingsView(settings: () => Settings, board: BoardInfo): 
       field.value = "";
     }
   };
+
+  const heading = (title: string, topic: Topic) =>
+    h("div", { class: "heading" }, h("h3", {}, title), helpButton(topic));
 
   const labelled = (label: string, control: HTMLElement, line = false) =>
     h("label", line ? { class: "line" } : {}, ...(line ? [control, label] : [label, control]));
@@ -189,7 +194,7 @@ export function createSettingsView(settings: () => Settings, board: BoardInfo): 
     return h(
       "section",
       {},
-      h("h3", {}, say("networkTitle")),
+      heading(say("networkTitle"), "network"),
       ...shown,
       h(
         "div",
@@ -206,7 +211,7 @@ export function createSettingsView(settings: () => Settings, board: BoardInfo): 
     return h(
       "section",
       {},
-      h("h3", {}, say("startTitle")),
+      heading(say("startTitle"), "autostart"),
       labelled(
         say("autoStart"),
         check(
@@ -256,7 +261,7 @@ export function createSettingsView(settings: () => Settings, board: BoardInfo): 
     return h(
       "section",
       {},
-      h("h3", {}, say("passwordTitle")),
+      heading(say("passwordTitle"), "password"),
       h(
         "form",
         {

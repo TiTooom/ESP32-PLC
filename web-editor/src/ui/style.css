@@ -127,6 +127,95 @@ dd {
   margin: 0;
 }
 
+/* The "?" buttons and their windows. */
+button.help,
+.editor button.help,
+.editor .card button.help,
+.editor .settings button.help,
+header button.help {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent);
+  font: bold 0.85rem/1 system-ui, sans-serif;
+  vertical-align: middle;
+  cursor: help;
+}
+
+button.help:hover,
+.editor button.help:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.corner,
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.heading {
+  justify-content: space-between;
+}
+
+.heading h3 {
+  margin: 0 0 0.5rem;
+}
+
+.tree .head .help {
+  margin: 0 auto 0 0.4rem;
+}
+
+.errors {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.help-window {
+  box-sizing: border-box;
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.9rem;
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 40%);
+}
+
+.help-window::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+.help-content {
+  padding: 1rem 1.25rem;
+}
+
+.help-window h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.help-window dl {
+  gap: 0.3rem 1rem;
+}
+
+.help-window dt {
+  font-weight: bold;
+}
+
 footer {
   margin: 1rem;
   text-align: center;
@@ -374,6 +463,12 @@ footer {
   text-align: center;
 }
 
+/* After the rules of the buttons of the cards, which would widen it. */
+.editor .heading button.help {
+  padding: 0;
+  border-color: var(--accent);
+}
+
 .palette {
   position: sticky;
   top: 0;
@@ -489,8 +584,14 @@ footer {
   color: var(--warn);
 }
 
+.popover .foot {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .editor .popover .ok {
-  align-self: flex-end;
   padding: 0.25rem 1rem;
   border-color: var(--accent);
 }

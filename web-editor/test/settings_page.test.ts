@@ -85,7 +85,7 @@ describe("settings in a browser", { skip: missing }, () => {
   test("logging out empties every password field", async () => {
     await fill("hotspot.password", "typed not saved");
     await fill("current", "typed too");
-    await tab.click(`.board-page .card button`);
+    await tab.click(`.board-page .card > button`);
     await tab.until(`document.querySelector("form input[name=password]") && !document.querySelector(".editor")`);
     await login("correct horse");
     await tab.until(`document.querySelector('${field("current")}')`);

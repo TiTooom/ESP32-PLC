@@ -126,8 +126,8 @@ temperature and humidity sensor) and a template (see [components](docs/component
 
 Web interface: first password and login, ladder and GRAFCET editor, transfer to the
 board, run and stop, reading the project back, live values on the drawing, network
-settings, automatic start and password change, in English and French (see
-[the editor](web-editor/)).
+settings, automatic start and password change, with help on each part, in English and
+French (see [the editor](web-editor/)).
 
 GRAFCET: charts are drawn in the editor, next to ladder programs
 ([project format](docs/project-format.md#grafcet)), compiled for the same engine, and

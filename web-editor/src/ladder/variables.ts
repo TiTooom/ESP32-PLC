@@ -1,5 +1,6 @@
 // The page of the variables.
 import type { Operand, Variable, VariableType } from "../model/project.ts";
+import { helpButton } from "../ui/help.ts";
 import type { TextKey } from "../ui/text.ts";
 import { h } from "./dom.ts";
 import { parseOperand } from "./edit.ts";
@@ -87,5 +88,7 @@ export function variables(say: Words, editor: Editor): HTMLElement {
       icon("add"),
       say("addVariable"),
     ),
+    " ",
+    helpButton("variables"),
   );
 }

@@ -3,6 +3,7 @@ import type { BoardInfo } from "../api/client.ts";
 import type { BlockType } from "../compiler/catalog.ts";
 import type { EditorView } from "../ladder/view.ts";
 import type { Screen } from "./flow.ts";
+import { helpButton, helpLabel } from "./help.ts";
 import { text } from "./text.ts";
 import type { Language, TextKey } from "./text.ts";
 
@@ -89,7 +90,12 @@ function passwordForm(
     else actions.create(password.value, repeated.value);
   });
 
-  section.append(element("h2", say(creating ? "createTitle" : "loginTitle")));
+  const heading = element("div", "", { class: "heading" });
+  heading.append(
+    element("h2", say(creating ? "createTitle" : "loginTitle")),
+    helpButton("access"),
+  );
+  section.append(heading);
   if (creating) section.append(element("p", say("createHelp")));
   section.append(form);
 
@@ -112,6 +118,8 @@ function home(
   const card = element("div", "", { class: "card" });
   const place = element("div");
   const title = element("h2");
+  const heading = element("div", "", { class: "heading" });
+  heading.append(title, helpButton("board"));
   const list = element("dl");
   const row = (key: TextKey) => {
     const name = element("dt", say(key));
@@ -130,7 +138,7 @@ function home(
   const factory = warning();
   const unverified = warning();
   const leave = button(say("logOut"), actions.logOut);
-  card.append(title, stale, list, factory, unverified, leave);
+  card.append(heading, stale, list, factory, unverified, leave);
   section.append(place);
 
   return (screen, busy) => {
@@ -197,7 +205,11 @@ export function createView(
 ): (screen: Screen, busy: boolean, language: Language) => void {
   const header = element("header");
   const other = button("", actions.switchLanguage);
-  header.append(element("h1", "ESP32 PLC"), other);
+  other.className = "language";
+  const about = helpButton("start");
+  const corner = element("div", "", { class: "corner" });
+  corner.append(other, about);
+  header.append(element("h1", "ESP32 PLC"), corner);
   const main = element("main");
   const footer = element("footer");
   root.append(header, main, footer);
@@ -225,6 +237,8 @@ export function createView(
         section.querySelector<HTMLInputElement>("input[type=password]")?.focus();
       }
       other.textContent = say("language");
+      about.title = helpLabel("start", language);
+      about.setAttribute("aria-label", about.title);
       footer.textContent = say("noSafety");
       drawn = { name: screen.name, language, update };
     }

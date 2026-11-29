@@ -168,5 +168,14 @@ export function chartPopover(
   const fields = node === undefined ? null : fieldsOf(say, editor, node);
   if (fields === null) return null;
   const [shown, used] = fields;
-  return form(say, at, close, [...shown, declarations(say, editor, used)]);
+  const kind = node!.kind;
+  const topic =
+    kind === "step"
+      ? "step"
+      : kind === "transition"
+        ? "conditions"
+        : kind === "jump"
+          ? "grafcet"
+          : "actions";
+  return form(say, at, close, topic, [...shown, declarations(say, editor, used)]);
 }

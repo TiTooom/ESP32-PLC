@@ -15,6 +15,10 @@ wins. The program shown in the list can be renamed, moved earlier or later, and 
 A program is written in ladder (**L** in the list) or in GRAFCET (**G**): one button
 above the list adds each kind.
 
+Each part of the page has a **“?”** button: it opens a small window that explains it,
+in the language of the page (tools and keys, conditions, blocks, actions, board commands,
+network, password...). Nothing typed or selected is lost.
+
 ### Ladder
 
 1. Choose a tool in the bar, or by its key: contact (C), normally closed contact (X),
@@ -110,6 +114,8 @@ access of a variable, forcing, export and import of a file. Large programs get s
   the channel of the live values.
 - `src/ui/`: the page, in English and French. `flow.ts` decides which screen is shown,
   `view.ts` draws it; `settings.ts` and `settings_view.ts` are the settings of the board.
+  `help.ts` makes the “?” buttons and their windows, `help_text.ts` holds what they say:
+  to be kept true when the page changes.
 - `scripts/`: `page.ts` makes the single file of the page and its content security
   policy; `build.ts` writes them to `dist/`, as the build of the firmware asks;
   `preview.ts` serves the page on the PC.
