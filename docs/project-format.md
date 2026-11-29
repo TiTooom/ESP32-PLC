@@ -72,6 +72,7 @@ A motor that holds itself on, and a lamp that follows after a delay:
 | `board` | identifier of the [board profile](board-profile.md) |
 | `variables` | shared by every program, 256 at most |
 | `programs` | run in this order at each scan, 32 at most |
+| `boxes` | optional: [code boxes](#code-boxes), 32 at most |
 
 No other key is accepted, here or in any object below.
 
@@ -193,6 +194,7 @@ in the project. A choice or a parallel holds 2 to 16 branches, 8 levels deep at 
 | `continuous` | `target`, `when` | the target is true while one of its steps is active and its condition (`when`, optional) holds, false otherwise |
 | `set` | `target`, `on` | the target becomes true when the step is activated or deactivated (`on`: `activation`, `deactivation`) |
 | `reset` | `target`, `on` | the same, false |
+| `call` | `type`, `name`, `pins`, `on` | runs the instance `name` of the [code box](#code-boxes) `type` at each scan while the step is active, or once with `on` |
 
 In one chart, a target is either held by continuous actions or written by set and reset;
 a variable on a point of the board and the address of that point are one target.
@@ -244,6 +246,18 @@ Each chart evolves **once at each scan**, in the order of the programs:
 - The last write of a variable wins, as between networks: a chart that holds a target
   writes it at each scan, active or not.
 
+## Code boxes
+
+A box is used by its name: as a `block` element of a network, or by a `call` action of a
+step. Its language is in [code boxes](code-boxes.md).
+
+| Key | Content |
+|---|---|
+| `name` | see Names; not the name of a standard block |
+| `kind` | `function`, `block` or `action` |
+| `pins` | each with `name`, `type` (`BOOL`, `INT`, `DINT`, `REAL`, `TIME`), `direction` (`in`, `out`, `memory`) and, for a memory value, an optional `initial`. 16 inputs and outputs and 32 values at most. A pin name is not a keyword of the language |
+| `code` | text, 4000 characters at most |
+
 ## Operands and names
 
 An operand is a text or a constant (number, `true`, `false`):
@@ -264,9 +278,13 @@ alone: no variable nor instance takes that name.
 ## Compilation
 
 `web-editor/src/compiler/` turns a checked project into a
-[program binary](program-format.md), with the standard blocks. **Components of a board
-and STRING variables are not compiled yet.**
+[program binary](program-format.md), with the standard blocks and the code boxes of the
+project. **Components of a board and STRING variables are not compiled yet.**
 
+- Each call of a code box is written out in place; its pins, memory and local values
+  take data cells. The boxes that no program uses are judged too.
+- In a chart, the calls made once come with the set and reset actions of the same moment;
+  those that run while their step is active come after the continuous actions.
 - Each step and each chart takes a data cell, as do the transitions, the edges and the
   activity that set and reset follow. Each time read by the conditions of a chart takes a
   `TON` block, one for the same time of the same step. Steps are not symbols of the
@@ -360,3 +378,4 @@ of a ladder program (from 0) and the path of the faulty value, such as
 | `badInitialStep` | a second initial step in a chart, or one inside a parallel |
 | `conflictingAction` | a target is both held by continuous actions and set or reset |
 | `badCondition` | a condition cannot be read |
+| `badSyntax`, `badLoop`, `badCall`, `divisionByZero` | in the code of a box: see [code boxes](code-boxes.md#what-can-go-wrong). Such an error names the `box`, the `line` and the `column` |

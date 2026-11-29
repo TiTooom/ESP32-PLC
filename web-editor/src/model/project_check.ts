@@ -1,9 +1,14 @@
 // The check of a project from a file or from the board. It never throws: it lists what is
 // wrong, with its place. What depends on the blocks of the board is left to the compiler.
+import { isBoxName, kMaxCode } from "../compiler/box_language.ts";
+import { kStandardBlocks } from "../compiler/catalog.ts";
 import { isFault, kMaxCondition, parseCondition, usesOf } from "./condition.ts";
 import {
   isName,
   kMaxActions,
+  kMaxBoxes,
+  kMaxBoxPins,
+  kMaxBoxValues,
   kMaxBranches,
   kMaxChartDepth,
   kMaxDepth,
@@ -53,6 +58,11 @@ export type ErrorCode =
   | "badInitialStep"
   | "conflictingAction"
   | "badCondition"
+  // Of the code of a box.
+  | "badSyntax"
+  | "badLoop"
+  | "badCall"
+  | "divisionByZero"
   // Of the editor.
   | "cannotRemove"
   // From the compiler.
@@ -72,6 +82,9 @@ export interface ProjectError {
   code: ErrorCode;
   program?: string;
   network?: number; // from 0, in its program
+  box?: string; // the code box that holds the error
+  line?: number; // of its code, from 1
+  column?: number;
   at: string; // path of the faulty value, from the network or else from the root
   detail?: string;
 }
@@ -96,6 +109,12 @@ const kMaxReal = 3.4028234663852886e38;
 
 // What makes a project impossible to show and to change. Any other error is one of a
 // program being written: a name not declared yet, an operand left empty.
+const kStandard: ReadonlySet<string> = new Set(
+  kStandardBlocks.map((block) => block.type.toLowerCase()),
+);
+const kDirections: readonly unknown[] = ["in", "out", "memory"];
+const kBoxKinds: readonly unknown[] = ["action", "function", "block"];
+
 const kShape: ReadonlySet<ErrorCode> = new Set([
   "badFormat",
   "badShape",
@@ -167,6 +186,7 @@ class Check {
   private readonly names = new Map<string, Declared>();
   private program: string | undefined;
   private network: number | undefined;
+  private box: string | undefined;
   private elements = 0;
   private networks = 0;
   private steps = 0;
@@ -188,6 +208,7 @@ class Check {
     const error: ProjectError = { code, at };
     if (this.program !== undefined) error.program = this.program;
     if (this.network !== undefined) error.network = this.network;
+    if (this.box !== undefined) error.box = this.box;
     if (detail !== undefined) error.detail = detail;
     this.errors.push(error);
   }
@@ -252,6 +273,7 @@ class Check {
       "board",
       "variables",
       "programs",
+      "boxes",
     ]);
     if (project === null) return;
     if (project.format !== kProjectFormat) this.fail("badFormat", "format");
@@ -265,6 +287,7 @@ class Check {
     this.list(project.variables, "variables", kMaxVariables).forEach((variable, i) =>
       this.variable(variable, `variables[${i}]`, addresses),
     );
+    if (project.boxes !== undefined) this.boxes(project.boxes);
     const programs = this.list(project.programs, "programs", kMaxPrograms);
     // An operand may name a step or an instance declared further on: they are all noted
     // first.
@@ -273,6 +296,65 @@ class Check {
     this.collectBlocks(programs);
     const taken = new Set<string>();
     programs.forEach((program, i) => this.checkProgram(program, `programs[${i}]`, taken));
+  }
+
+  // The form of the code boxes. Their code is judged by the compiler.
+  private boxes(value: unknown): void {
+    const taken = new Set<string>();
+    this.list(value, "boxes", kMaxBoxes).forEach((held, i) => {
+      const at = `boxes[${i}]`;
+      const box = this.object(held, at, ["name", "kind", "pins", "code"]);
+      if (box === null) return;
+      const { name, kind, code } = box;
+      this.box = typeof name === "string" ? name.slice(0, 64) : "";
+      if (typeof name !== "string" || !isName(name)) {
+        this.fail("badName", `${at}.name`, shown(name));
+      } else {
+        const key = name.toLowerCase();
+        // A box cannot take the name of a block of the engine.
+        if (taken.has(key) || kStandard.has(key)) {
+          this.fail("duplicateName", `${at}.name`, name);
+        }
+        taken.add(key);
+      }
+      if (!kBoxKinds.includes(kind)) this.fail("badElement", `${at}.kind`, shown(kind));
+      if (typeof code !== "string") this.fail("badShape", `${at}.code`);
+      this.bounded(code, kMaxCode, `${at}.code`);
+      this.boxPins(box.pins, `${at}.pins`, kind === "function");
+      this.box = undefined;
+    });
+  }
+
+  // forgetful: the box is a function, which keeps no value.
+  private boxPins(value: unknown, at: string, forgetful: boolean): void {
+    const names = new Set<string>();
+    let wired = 0;
+    this.list(value, at, kMaxBoxValues).forEach((held, i) => {
+      const place = `${at}[${i}]`;
+      const pin = this.object(held, place, ["name", "type", "direction", "initial"]);
+      if (pin === null) return;
+      const { name, type, direction, initial } = pin;
+      if (typeof name !== "string" || !isName(name) || !isBoxName(name.toLowerCase())) {
+        this.fail("badName", `${place}.name`, shown(name));
+      } else if (names.has(name.toLowerCase())) {
+        this.fail("duplicateName", `${place}.name`, name);
+      } else {
+        names.add(name.toLowerCase());
+      }
+      const typed = typeof type === "string" && kTypes.includes(type);
+      if (!typed) this.fail("badType", `${place}.type`, shown(type));
+      if (!kDirections.includes(direction) || (forgetful && direction === "memory")) {
+        this.fail("badElement", `${place}.direction`, shown(direction));
+      } else if (direction !== "memory" && ++wired === kMaxBoxPins + 1) {
+        this.fail("tooMany", place);
+      }
+      if (initial !== undefined && typed) {
+        const memory = direction === "memory" && !forgetful;
+        if (!memory || !fits(initial, type as VariableType)) {
+          this.fail("badInitial", `${place}.initial`);
+        }
+      }
+    });
   }
 
   private variable(value: unknown, at: string, addresses: Set<string>): void {
@@ -349,7 +431,7 @@ class Check {
   // Notes the block instances of every network.
   private collectBlocks(programs: unknown[]): void {
     this.every(programs, ({ kind, name }) => {
-      if (kind !== "block" || typeof name !== "string") return;
+      if ((kind !== "block" && kind !== "call") || typeof name !== "string") return;
       const key = name.toLowerCase();
       if (!this.names.has(key)) this.names.set(key, {});
     });
@@ -531,6 +613,10 @@ class Check {
   private action(chart: Chart, value: unknown, at: string): void {
     if (!this.count(at)) return;
     const kind = (value as Record_ | null | undefined)?.kind;
+    if (kind === "call") {
+      this.call(value, at);
+      return;
+    }
     const held = kind === "continuous";
     const known = held || kind === "set" || kind === "reset";
     const further = !known ? ["when", "on"] : held ? ["when"] : ["on"];
@@ -557,6 +643,16 @@ class Check {
     } else {
       chart.targets.set(key, held);
     }
+  }
+
+  private call(value: unknown, at: string): void {
+    const call = this.object(value, at, ["kind", "type", "name", "pins", "on"]);
+    if (call === null) return;
+    const { on } = call;
+    if (on !== undefined && on !== "activation" && on !== "deactivation") {
+      this.fail("badElement", `${at}.on`);
+    }
+    this.block(call, at);
   }
 
   private condition(value: unknown, at: string): void {

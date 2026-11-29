@@ -683,13 +683,22 @@ function renameOperands(
     switch (held.kind) {
       case "step": {
         if (held.actions === undefined) return held;
-        const actions = held.actions.map((action) => ({
-          ...action,
-          target: renamed(action.target),
-          ...(action.kind === "continuous" && action.when !== undefined
-            ? { when: text(action.when) }
-            : {}),
-        }));
+        const actions = held.actions.map((action) => {
+          if (action.kind === "call") {
+            const pins = Object.fromEntries(
+              Object.entries(action.pins).map(([pin, operand]) => [pin, renamed(operand)]),
+            );
+            const name = instance && action.name.toLowerCase() === from.toLowerCase();
+            return { ...action, pins, ...(name ? { name: to } : {}) };
+          }
+          return {
+            ...action,
+            target: renamed(action.target),
+            ...(action.kind === "continuous" && action.when !== undefined
+              ? { when: text(action.when) }
+              : {}),
+          };
+        });
         return { ...held, actions };
       }
       case "transition":

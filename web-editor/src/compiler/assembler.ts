@@ -23,6 +23,32 @@ export class Assembler {
     this.emit(Op.push, 1, 0, 0, value);
   }
 
+  // A jump forward, to be told where it lands. Gives its place.
+  jump(op: number, change: number): number {
+    this.emit(op, change);
+    return this.code.length - 1;
+  }
+
+  // The jump at a place leads to the next instruction written.
+  land(place: number): void {
+    this.code[place]!.c = this.code.length;
+  }
+
+  // What was pushed on a way that the code written next does not come from.
+  leave(values: number): void {
+    this.depth -= values;
+  }
+
+  // The deepest the stack has been since the last measure, which goes on.
+  peak(): number {
+    return this.deepest;
+  }
+
+  // Counts again a depth reached before the last measure.
+  reach(depth: number): void {
+    this.deepest = Math.max(this.deepest, depth);
+  }
+
   // The deepest the stack has been since the former call.
   measure(): number {
     const found = this.deepest;

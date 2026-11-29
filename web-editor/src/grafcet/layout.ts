@@ -60,6 +60,11 @@ const words = (text: string) => (text === "" ? "?" : text);
 
 // What an action says in its box.
 export function actionText(action: Action): string {
+  if (action.kind === "call") {
+    const once =
+      action.on === undefined ? "" : action.on === "activation" ? "↑ " : "↓ ";
+    return `${once}${action.name} : ${action.type}()`;
+  }
   const target = words(action.target);
   if (action.kind === "continuous") {
     // No word of any language: the condition stands after a bar.

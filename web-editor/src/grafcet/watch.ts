@@ -25,7 +25,11 @@ export function chartOperands(chart: Part[]): string[] {
   return [
     ...steps.map(({ step }) => `X${step.number}`),
     ...read,
-    ...actions.map((action) => action.target),
+    ...actions.flatMap((action) =>
+      action.kind === "call"
+        ? Object.values(action.pins).filter((pin): pin is string => typeof pin === "string")
+        : [action.target],
+    ),
   ];
 }
 
@@ -118,6 +122,8 @@ const kPrepared = new WeakMap<Part[], ReturnType<typeof prepare>>();
 // done while the step is active; a condition not known to be false is not held against an
 // action whose target holds what it writes.
 function acts(action: Action, when: Expression | undefined, read: Reading): boolean {
+  // A box acts while its step is active, unless it waits for the step to be left.
+  if (action.kind === "call") return action.on !== "deactivation";
   if (action.kind !== "continuous" && action.on === "deactivation") return false;
   if (when !== undefined && holds(when, read) === false) return false;
   return read(action.target) === (action.kind !== "reset");

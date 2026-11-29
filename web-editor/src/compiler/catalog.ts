@@ -14,6 +14,7 @@ export interface BlockType {
   version: number;
   type: string; // the name of the block type
   instance?: string; // of a component of the board
+  action?: boolean; // a code box that runs while it has power
   pins: PinInfo[]; // numbered from 0, in this order
 }
 

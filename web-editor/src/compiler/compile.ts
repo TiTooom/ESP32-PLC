@@ -6,6 +6,7 @@ import type { ErrorCode, ProjectError } from "../model/project_check.ts";
 import { Assembler } from "./assembler.ts";
 import { Op, TypeCode, emptyProgram, kLimits, writeProgram } from "./binary.ts";
 import type { ProgramImage } from "./binary.ts";
+import { Boxes, describeBox } from "./boxes.ts";
 import { isCatalog, kStandardBlocks } from "./catalog.ts";
 import type { BlockType } from "./catalog.ts";
 import { ChartCode, flatten } from "./grafcet.ts";
@@ -140,15 +141,33 @@ class Points {
 function instancesOf(
   project: Project,
   catalog: BlockType[],
+  boxes: Boxes,
   image: ProgramImage,
-  fail: (code: ErrorCode, at: string, program: string, network: number) => void,
+  fail: (code: ErrorCode, at: string, program: string, network?: number) => void,
 ): Map<string, Instance> {
   const instances = new Map<string, Instance>();
+  // True if the type is that of a code box, whose instance is then noted.
+  const boxed = (type: string, name: string): boolean => {
+    const box = boxes.find(type);
+    if (box === undefined) return false;
+    const cells = boxes.instance(box);
+    instances.set(name.toLowerCase(), { index: 0, block: describeBox(box), cells });
+    return true;
+  };
   for (const program of project.programs) {
-    if (program.language !== "ladder") continue;
+    if (program.language === "grafcet") {
+      for (const { step, at } of flatten(program.chart).steps) {
+        step.actions?.forEach((action, i) => {
+          if (action.kind !== "call" || boxed(action.type, action.name)) return;
+          fail("unknownBlock", `${at}.actions[${i}].type`, program.name);
+        });
+      }
+      continue;
+    }
     program.networks.forEach((network, i) => {
       for (const [element, at] of elementsOf(network)) {
         if (element.kind !== "block") continue;
+        if (boxed(element.type, element.name)) continue;
         const block = catalog.find((type) => type.type === element.type);
         if (block === undefined) {
           fail("unknownBlock", `${at}.type`, program.name, i);
@@ -219,24 +238,27 @@ export function compile(source: unknown, options: CompileOptions = {}): CompileR
   if (!isCatalog(catalog)) {
     return { binary: null, errors: [{ code: "badCatalog", at: "" }], places };
   }
-  const instances = instancesOf(project, catalog, image, fail);
+  const out = new Assembler();
+  const boxes = new Boxes(project.boxes ?? [], out, image.data);
   const steps = placeSteps(project, image);
   for (const [number, index] of steps) {
     places.set(`X${number}`, { area: "D", index });
     variables.set(`x${number}`, { type: "BOOL", area: "D", index, readOnly: true });
   }
+  const instances = instancesOf(project, catalog, boxes, image, fail);
   const missing = new Set<string>(); // addresses of the network that the board lacks
   const names = new Names(variables, instances, (stored, operand) => {
     if (!points.take(stored.area, stored.index)) missing.add(operand);
   });
-  const out = new Assembler();
-  const ladder = new LadderCode(out, names, image.memoryBits);
+  const run = (instance: Instance) => boxes.run(instance);
+  const ladder = new LadderCode(out, names, image.memoryBits, run);
   const charts = new ChartCode({
     out,
     names,
     image,
     catalog,
     steps,
+    run,
     lacking() {
       const lacked = missing.size > 0;
       missing.clear();
@@ -281,6 +303,9 @@ export function compile(source: unknown, options: CompileOptions = {}): CompileR
   out.emit(Op.end, 0);
   image.code = out.code;
   image.memoryBits += ladder.keptBits;
+  for (const error of boxes.judge()) {
+    if (errors.length < kMaxErrors) errors.push(error);
+  }
 
   if (errors.length === 0) {
     try {

@@ -23,8 +23,9 @@ export interface Target {
 }
 
 export interface Instance {
-  index: number; // in the binary
+  index: number; // in the binary, for a block of the engine
   block: BlockType;
+  cells?: number[]; // the data cell of each pin, for a code box
 }
 
 // Where a variable, a step or a point of the board lives.
@@ -118,7 +119,12 @@ export class Names {
       if (pin < 0) return "unknownPin";
       const { type, direction } = instance.block.pins[pin]!;
       if (direction !== "out" || type === "STRING") return "notReadable";
-      return { kind: type, load: instruction(Op.getPin, pin, instance.index) };
+      const cell = instance.cells?.[pin];
+      const load =
+        cell === undefined
+          ? instruction(Op.getPin, pin, instance.index)
+          : instruction(Op.load, Area.d, cell);
+      return { kind: type, load };
     }
     const stored = this.stored(operand);
     if (stored === undefined) return "unknownName";

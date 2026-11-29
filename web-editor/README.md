@@ -103,8 +103,10 @@ access of a variable, forcing, export and import of a file. Large programs get s
   `view.ts`, `draw.ts`, `popover.ts`.
 - `src/compiler/`: compiles a project into a
   [program binary](../docs/program-format.md): contacts, comparisons, series, parallels,
-  coils, set and reset, the standard blocks, and GRAFCET charts
-  ([ADR-0012](../docs/adr/0012-grafcet.md)). Not yet: components, STRING.
+  coils, set and reset, the standard blocks, GRAFCET charts
+  ([ADR-0012](../docs/adr/0012-grafcet.md)) and [code boxes](../docs/code-boxes.md)
+  ([ADR-0013](../docs/adr/0013-code-boxes.md)). Not yet: components, STRING. **The editor
+  cannot write code boxes yet.**
 - `src/ladder/`: the editor and its ladder programs. Without any screen: `edit.ts` changes a network,
   `layout.ts` places its drawing, `zones.ts` the places a tool may go, `editor.ts` holds
   the project, the selection and the way back, `draft.ts` keeps it, `online.ts` works the

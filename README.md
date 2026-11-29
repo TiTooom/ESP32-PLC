@@ -133,8 +133,12 @@ GRAFCET: charts are drawn in the editor, next to ladder programs
 ([project format](docs/project-format.md#grafcet)), compiled for the same engine, and
 watched in the page, with their active steps. Tested on a PC, **not tried on a board**.
 
-Not implemented yet: code blocks, components in the editor, forcing, network values,
-OPC UA, Modbus.
+Code boxes ([a language close to C](docs/code-boxes.md)), called from ladder networks and
+GRAFCET steps: the compiler is written and tested on a PC, **the editor cannot write them
+yet**.
+
+Not implemented yet: the editor of code boxes, simulation, components in the editor,
+forcing, network values, OPC UA, Modbus.
 
 ### Scan cycle
 
@@ -294,7 +298,7 @@ python firmware/scripts/board_profile.py
 4. Web ladder editor and live view. Written and tested on a PC: editor, transfer, run
    and stop, live values, settings. To be tried on a board.
 5. GRAFCET: editor and live view. Written and tested on a PC. To be tried on a board.
-6. Code blocks.
+6. Code boxes and simulation in the browser. Compiler written and tested on a PC.
 7. Network protocols: OPC UA, Modbus, TCP text client.
 8. Other ESP32 chips and first release.
 

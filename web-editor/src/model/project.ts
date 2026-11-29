@@ -13,6 +13,9 @@ export const kMaxStepNumber = 999;
 export const kMaxActions = 16; // of a step
 export const kMaxBranches = 16; // of a choice or of sequences that run together
 export const kMaxChartDepth = 8; // of branches, one within another
+export const kMaxBoxes = 32; // code boxes in a project
+export const kMaxBoxPins = 16; // inputs and outputs of a box
+export const kMaxBoxValues = 32; // its pins and what it keeps
 export const kMaxDepth = 32; // of the elements of a network
 export const kMaxErrors = 100;
 
@@ -95,7 +98,17 @@ export interface LadderProgram {
 // its condition holds; the others write it once, when the step becomes active or inactive.
 export type Action =
   | { kind: "continuous"; target: string; when?: string }
-  | { kind: "set" | "reset"; target: string; on: "activation" | "deactivation" };
+  | { kind: "set" | "reset"; target: string; on: "activation" | "deactivation" }
+  | CallAction;
+
+// Runs a code box at each scan while the step is active, or once with `on`.
+export interface CallAction {
+  kind: "call";
+  type: string; // the name of a box
+  name: string; // of the instance
+  pins: Record<string, Operand>;
+  on?: "activation" | "deactivation";
+}
 
 export interface Step {
   kind: "step";
@@ -143,12 +156,33 @@ export type Program = LadderProgram | GrafcetProgram;
 export const networksOf = (program: Program): Network[] =>
   program.language === "ladder" ? program.networks : [];
 
+// "action": runs while it is activated. "function": inputs to outputs, with no memory.
+// "block": keeps values from one scan to the next.
+export type BoxKind = "action" | "function" | "block";
+
+// A pin of a code box, or a value it keeps ("memory").
+export interface BoxPin {
+  name: string;
+  type: VariableType;
+  direction: "in" | "out" | "memory";
+  initial?: boolean | number; // of a memory value; TIME in milliseconds
+}
+
+// Logic written in a language close to C (compiler/box_language.ts), used as a block.
+export interface CodeBox {
+  name: string;
+  kind: BoxKind;
+  pins: BoxPin[];
+  code: string;
+}
+
 export interface Project {
   format: typeof kProjectFormat;
   name: string;
   board: string; // identifier of the board profile
   variables: Variable[];
   programs: Program[]; // run in this order at each scan
+  boxes?: CodeBox[];
 }
 
 // The area of the board that an address names, or null.

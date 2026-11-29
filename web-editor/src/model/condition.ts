@@ -40,7 +40,7 @@ export function stepOf(name: string): number | null {
 const kUnits = { h: 3600000, min: 60000, m: 60000, s: 1000, ms: 1 };
 
 // A time such as 2s, 1m30s or T#500ms in milliseconds, or null.
-function durationOf(text: string): number | null {
+export function durationOf(text: string): number | null {
   const parts = /^(?:T#)?(.+)$/i.exec(text)![1]!;
   const part = "([0-9]+(?:\\.[0-9]+)?)";
   const form = new RegExp(

@@ -4,9 +4,12 @@ import type { ErrorCode } from "../model/project_check.ts";
 import type { Assembler } from "./assembler.ts";
 import { Area, Op, kLimits } from "./binary.ts";
 import { comparedAs, comparisonOp, isFailure, loadAs, pinOf } from "./operands.ts";
-import type { Names } from "./operands.ts";
+import type { Instance, Names } from "./operands.ts";
 
 export type Report = (code: ErrorCode, at: string) => void;
+
+// Writes the code of one instance of a code box.
+export type RunBox = (instance: Instance) => void;
 
 function holdsBlock(element: Element): boolean {
   switch (element.kind) {
@@ -30,8 +33,11 @@ export class LadderCode {
   private level = 0; // of such parallels, one within another
   private report: Report = () => {};
 
+  private readonly runBox: RunBox;
+
   // firstKept: the first memory bit that no variable uses.
-  constructor(out: Assembler, names: Names, firstKept: number) {
+  constructor(out: Assembler, names: Names, firstKept: number, runBox: RunBox) {
+    this.runBox = runBox;
     this.out = out;
     this.names = names;
     this.firstKept = firstKept;
@@ -153,11 +159,24 @@ export class LadderCode {
   private block(element: Block, at: string): void {
     const instance = this.names.instance(element.name);
     if (instance === undefined) return; // already reported
-    const { block, index } = instance;
+    const { block, index, cells } = instance;
     const first = (direction: string) =>
       block.pins.findIndex((pin) => pin.direction === direction && pin.type === "BOOL");
-    const powerIn = first("in");
-    const powerOut = first("out");
+    // A box that is an action runs while it has power, which passes it.
+    const action = block.action === true;
+    const powerIn = action ? -1 : first("in");
+    const powerOut = action ? -1 : first("out");
+    // A box without a boolean output passes the power on.
+    const passes = cells !== undefined && powerOut < 0;
+    // Pops a value into a pin, and pushes the value of a pin.
+    const set = (pin: number) => {
+      if (cells === undefined) return this.emit(Op.setPin, -1, pin, index);
+      this.emit(Op.store, -1, Area.d, cells[pin]!);
+    };
+    const get = (pin: number) => {
+      if (cells === undefined) return this.emit(Op.getPin, 1, pin, index);
+      this.emit(Op.load, 1, Area.d, cells[pin]!);
+    };
 
     const given = new Map<number, string>(); // pin to the key that names it
     for (const key of Object.keys(element.pins)) {
@@ -168,14 +187,26 @@ export class LadderCode {
       else given.set(pin, key);
     }
 
-    if (powerIn >= 0) this.emit(Op.setPin, -1, powerIn, index);
-    else this.emit(Op.drop, -1);
+    let skip: number | null = null;
+    if (action) {
+      this.emit(Op.dup, 1);
+      skip = this.out.jump(Op.jz, -1);
+    } else if (powerIn >= 0) {
+      if (passes) this.emit(Op.dup, 1);
+      set(powerIn);
+    } else if (!passes) {
+      this.emit(Op.drop, -1);
+    }
     block.pins.forEach((pin, number) => {
       if (pin.direction !== "in" || number === powerIn) return;
       const key = given.get(number);
       if (key === undefined) {
         // An open boolean stays false; a number cannot be guessed.
         if (pin.type !== "BOOL") this.report("missingPin", `${at}.pins`);
+        else if (cells !== undefined) {
+          this.out.push(0);
+          set(number);
+        }
         return;
       }
       const value = this.names.value(element.pins[key]!);
@@ -185,9 +216,10 @@ export class LadderCode {
         return;
       }
       this.out.add(load);
-      this.emit(Op.setPin, -1, number, index);
+      set(number);
     });
-    this.emit(Op.call, 0, 0, index);
+    if (cells === undefined) this.emit(Op.call, 0, 0, index);
+    else this.runBox(instance);
     block.pins.forEach((pin, number) => {
       const key = given.get(number);
       if (pin.direction !== "out" || key === undefined) return;
@@ -200,11 +232,12 @@ export class LadderCode {
         this.report(isFailure(target) ? target : "typeMismatch", `${at}.pins.${key}`);
         return;
       }
-      this.emit(Op.getPin, 1, number, index);
+      get(number);
       this.emit(Op.store, -1, target.area, target.index);
     });
-    if (powerOut >= 0) this.emit(Op.getPin, 1, powerOut, index);
-    else this.out.push(0);
+    if (skip !== null) this.out.land(skip);
+    else if (powerOut >= 0) get(powerOut);
+    else if (!passes) this.out.push(0);
   }
 
   // Takes the power off the stack.

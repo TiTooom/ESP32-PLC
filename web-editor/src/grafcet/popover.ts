@@ -50,7 +50,11 @@ function stepFields(say: Words, editor: Editor, node: Step): Child[] {
   ];
 }
 
-function actionFields(say: Words, editor: Editor, node: Action): [Child[], Used[]] {
+function actionFields(
+  say: Words,
+  editor: Editor,
+  node: Exclude<Action, { kind: "call" }>,
+): [Child[], Used[]] {
   const kind = select(
     "actionKind",
     node.kind,
@@ -152,6 +156,8 @@ function fieldsOf(say: Words, editor: Editor, node: ChartNode): [Child[], Used[]
     }
     case "choice":
     case "parallel":
+      return null;
+    case "call":
       return null;
     default:
       return actionFields(say, editor, node);
