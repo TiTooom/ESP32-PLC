@@ -119,6 +119,7 @@ export function drawChart(
   drawing: ChartDrawing,
   marks: ChartMarks,
   offer: ChartOffer | null,
+  scale: number, // of what is shown, to what is laid out
 ): SVGElement {
   const { width, height } = drawing;
   const rails = drawing.rails.flatMap(({ x1, x2, y, double }) =>
@@ -154,7 +155,11 @@ export function drawChart(
   });
   return svg(
     "svg",
-    { width, height, viewBox: `0 0 ${width} ${height}` },
+    {
+      width: width * scale,
+      height: height * scale,
+      viewBox: `0 0 ${width} ${height}`,
+    },
     // In groups of their own: a change of the outlines leaves each box where it is.
     svg("g", {}, ...drawing.wires.map((w) => line(w.x1, w.y1, w.x2, w.y2)), ...rails),
     svg("g", {}, ...boxes),

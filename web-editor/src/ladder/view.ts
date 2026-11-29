@@ -37,7 +37,9 @@ import type { Watched } from "./watch.ts";
 import { zonesOf } from "./zones.ts";
 import type { Zone } from "./zones.ts";
 
-const kMinWidth = 640; // of a network drawing: the coils of short ones line up
+const kMinWidth = 640; // of a network drawing, in a page too narrow for it
+const kBesideRung = 76; // what a line takes beside its drawing
+const kForm = 264; // the width of a form
 const kTickMs = 100; // between two paintings of a simulation that runs
 
 // The tools, with their key; null parts those of elements from those of outputs.
@@ -101,6 +103,19 @@ export function createEditorView(
   let boxShown = 0; // the code box of the page "box"
   let bench = new Bench(); // that of the box shown
   let words: Words = (key, values) => text(language, key, values);
+  let drawnRoom = 0; // the width of the page the drawings were made for
+  // What is left of the list, whatever the page shown.
+  const room = () => {
+    const tree = element.querySelector<HTMLElement>(".tree");
+    return tree === null ? 0 : element.clientWidth - tree.offsetWidth;
+  };
+  // The drawings follow the width of the page.
+  const resized = new ResizeObserver(() =>
+    requestAnimationFrame(() => {
+      if (element.isConnected && room() !== drawnRoom) draw();
+    }),
+  );
+  resized.observe(element);
 
   const draw = () => {
     const say: Words = (key, values) => text(language, key, values);
@@ -113,6 +128,7 @@ export function createEditorView(
     // A form belongs to the place it was opened on.
     if (editing !== null && editing !== place()) editing = null;
     boardPlace.hidden = page !== "board";
+    drawnRoom = room();
     update(element.firstElementChild!, whole(say));
     for (const placed of element.querySelectorAll<HTMLElement>("[data-x]")) {
       placed.style.left = `${placed.dataset.x}px`;
@@ -346,6 +362,7 @@ export function createEditorView(
     return chartSection(say, editor, errors, {
       tool: tool !== null && isChartTool(tool) ? tool : null,
       editing,
+      room: drawnRoom,
       take,
       put: putChart,
       pick: (path) => editor.pickPart(path),
@@ -766,7 +783,8 @@ export function createEditorView(
   function section(say: Words, errors: ProjectError[]): Child[] {
     const list = networksOf(editor.project.programs[editor.program]!);
     const rungs = list.map((network, i) => {
-      const drawing = layout(network, kMinWidth);
+      // The coils stand at the right of the page.
+      const drawing = layout(network, Math.max(kMinWidth, drawnRoom - kBesideRung));
       const boxes = drawing.boxes.map((box) => pathText(box.path));
       const used = tool !== null && !isChartTool(tool) ? tool : null;
       const offer: Offer | null =
@@ -859,7 +877,15 @@ export function createEditorView(
               : popover(
                   say,
                   editor,
-                  { x: box.x + kMargin, y: box.y + box.h + kMargin, key: editing! },
+                  {
+                    // A form by the right end stays in the page.
+                    x: Math.max(
+                      0,
+                      Math.min(box.x + kMargin, drawing.width + 2 * kMargin - kForm),
+                    ),
+                    y: box.y + box.h + kMargin,
+                    key: editing!,
+                  },
                   () => shut(false),
                 ),
           ),
@@ -942,7 +968,7 @@ export function createEditorView(
     rung = null;
     editor.selectProgram(program);
     const network = networksOf(editor.project.programs[program]!)[error.network]!;
-    const drawing = layout(network, kMinWidth);
+    const drawing = layout(network);
     const boxes = drawing.boxes.map((box) => pathText(box.path));
     const found = innermost(boxes, error.at);
     const box = drawing.boxes.find((b) => pathText(b.path) === found);
@@ -1101,6 +1127,7 @@ export function createEditorView(
     },
     close() {
       halt();
+      resized.disconnect();
       document.removeEventListener("keydown", keys);
       document.removeEventListener("pointerup", release);
       document.removeEventListener("visibilitychange", follow);

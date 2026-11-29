@@ -8,6 +8,8 @@ the firmware behind, **not yet served by a board**.
 
 The project is listed on the left: its programs, its variables and the board. The chosen
 one fills the middle; what is wrong is listed below and marked on the drawing.
+The drawings take the width of the page: in ladder the coils stand at its right; a
+narrow chart is drawn larger, in its middle.
 
 A project holds as many programs as wanted, each doing its own job; none is a main one.
 All run at each scan, **from the first to the last**, and the last write of a variable

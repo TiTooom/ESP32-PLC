@@ -28,10 +28,14 @@ export const kChartKeys: Record<ChartTool, [name: TextKey, key: string]> = {
 export const isChartTool = (tool: string): tool is ChartTool =>
   Object.hasOwn(kChartKeys, tool);
 
+const kAround = 28; // of a drawing in its page
+const kLargest = 1.5; // a chart is not drawn larger than this
+
 // What the view of the editor holds for a chart, and what it is asked.
 export interface ChartScreen {
   tool: ChartTool | null;
   editing: string | null; // the key of the form open, if any
+  room: number; // the width of the page, 0 while it is not known
   take(tool: ChartTool): void;
   put(zone: ChartZone): void;
   pick(path: ChartPath): void;
@@ -113,6 +117,9 @@ export function chartSection(
     screen.editing === null
       ? undefined
       : drawing.boxes.find((found) => pathText(found.path) === selected);
+  // A chart narrower than the page is drawn larger.
+  const fitting = (screen.room - kAround) / drawing.width;
+  const scale = Math.min(Math.max(fitting, 1), kLargest);
   const marks = {
     selected: (path: ChartPath) => pathText(path) === selected,
     wrong: (path: ChartPath) => wrong.has(pathText(path)),
@@ -130,13 +137,17 @@ export function chartSection(
       h(
         "div",
         { class: "sheet" },
-        drawChart(drawing, marks, offer),
+        drawChart(drawing, marks, offer, scale),
         box === undefined
           ? null
           : chartPopover(
               say,
               editor,
-              { x: box.x, y: box.y + box.h + 4, key: screen.editing! },
+              {
+                x: box.x * scale,
+                y: (box.y + box.h) * scale + 4,
+                key: screen.editing!,
+              },
               () => screen.close(),
             ),
       ),

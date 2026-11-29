@@ -23,6 +23,12 @@
   }
 }
 
+/* The room of a scroll bar is always kept: a drawing that grows with the width of the page
+   cannot change that width. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background: var(--back);
@@ -272,7 +278,7 @@ footer {
 
 .editor {
   display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
+  grid-template-columns: clamp(13rem, 32vw - 4rem, 26rem) minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   grid-template-areas: "top top" "tree work" "tree errors";
   min-height: calc(100vh - 7.5rem);
@@ -554,6 +560,7 @@ footer {
 }
 
 .rung .body {
+  flex: 1;
   min-width: 0;
   padding: 0.25rem 0.75rem;
   overflow-x: auto;
@@ -580,6 +587,10 @@ footer {
 .chart {
   padding: 0.5rem 0.75rem;
   overflow-x: auto;
+}
+
+.chart .sheet {
+  margin: 0 auto;
 }
 
 .popover .examples {
@@ -819,7 +830,6 @@ footer {
 textarea.code {
   box-sizing: border-box;
   width: 100%;
-  max-width: 60rem;
   padding: 0.5rem;
   border: 1px solid var(--line);
   border-radius: 0.25rem;

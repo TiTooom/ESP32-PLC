@@ -26,6 +26,8 @@ export interface Tab {
   complaints: string[];
   // Every address the page asked for.
   requests: string[];
+  // The room the page has, in points.
+  size(width: number, height: number): Promise<void>;
   open(url: string): Promise<void>;
   // The value of an expression of the page.
   read<T>(expression: string): Promise<T>;
@@ -65,27 +67,42 @@ export async function startBrowser(language = "en-US"): Promise<Tab> {
 
   const portFile = join(profile, "DevToolsActivePort");
   const deadline = Date.now() + kWaitMs;
-  let target: string | undefined;
-  while (target === undefined) {
-    if (Date.now() > deadline) {
-      child.kill();
-      throw new Error("the browser did not start");
+  // The address of the page of the browser, or nothing while it is starting.
+  async function address(): Promise<string | undefined> {
+    if (!existsSync(portFile)) return;
+    let port: string | undefined;
+    try {
+      port = readFileSync(portFile, "utf8").split("\n")[0];
+    } catch {
+      return; // Windows refuses while the browser writes it
     }
-    await wait(50);
-    if (!existsSync(portFile)) continue;
-    const port = readFileSync(portFile, "utf8").split("\n")[0];
-    if (!port) continue;
+    if (!port) return;
     const list = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as {
       type: string;
       webSocketDebuggerUrl: string;
     }[];
-    target = list.find((entry) => entry.type === "page")?.webSocketDebuggerUrl;
+    return list.find((entry) => entry.type === "page")?.webSocketDebuggerUrl;
   }
 
-  const socket = new WebSocket(target);
-  await new Promise((opened, failed) => {
-    socket.addEventListener("open", opened);
-    socket.addEventListener("error", failed);
+  async function connect(): Promise<WebSocket> {
+    let target: string | undefined;
+    while (target === undefined) {
+      if (Date.now() > deadline) throw new Error("the browser did not start");
+      await wait(50);
+      target = await address();
+    }
+    const socket = new WebSocket(target);
+    await new Promise((opened, failed) => {
+      socket.addEventListener("open", opened);
+      socket.addEventListener("error", failed);
+    });
+    return socket;
+  }
+
+  // A browser left running would keep the tests from ending.
+  const socket = await connect().catch((error: unknown) => {
+    child.kill();
+    throw error;
   });
 
   const complaints: string[] = [];
@@ -162,6 +179,10 @@ export async function startBrowser(language = "en-US"): Promise<Tab> {
   return {
     complaints,
     requests,
+    async size(width, height) {
+      const metrics = { width, height, deviceScaleFactor: 1, mobile: false };
+      await send("Emulation.setDeviceMetricsOverride", metrics);
+    },
     async open(url) {
       await send("Page.navigate", { url });
     },
@@ -213,15 +234,21 @@ export async function startBrowser(language = "en-US"): Promise<Tab> {
       await send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
     },
     async close() {
-      await send("Browser.close").catch(() => {});
-      await new Promise((done) => {
-        if (child.exitCode !== null) done(null);
-        child.on("exit", done);
-        globalThis.setTimeout(() => {
+      const gone = new Promise<void>((done) => {
+        if (child.exitCode !== null || child.signalCode !== null) return done();
+        const force = globalThis.setTimeout(() => {
           child.kill();
-          done(null);
-        }, 5000).unref();
+          done();
+        }, 5000);
+        child.once("exit", () => {
+          clearTimeout(force);
+          done();
+        });
       });
+      // The browser may leave without answering: its end is what is waited for.
+      socket.send(JSON.stringify({ id: ++sent, method: "Browser.close" }));
+      await gone;
+      socket.close();
       try {
         rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       } catch {
