@@ -141,7 +141,7 @@ test("the number of variables is bounded", () => {
 test("programs", () => {
   refused("badName", (p) => (p.programs[0].name = "a b"));
   refused("duplicateName", (p) => p.programs.push({ ...p.programs[0], networks: [] }));
-  refused("badLanguage", (p) => (p.programs[0].language = "grafcet"));
+  refused("badLanguage", (p) => (p.programs[0].language = "list"));
   refused("badShape", (p) => delete p.programs[0].networks);
   refused("badShape", (p) => delete p.programs[0].networks[0].logic);
   refused("badShape", (p) => (p.programs[0].networks[0].outputs = []));

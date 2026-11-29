@@ -15,6 +15,7 @@ import type { Project } from "../src/model/project.ts";
 import { compilerFound, startBoard } from "./board.ts";
 import type { Board } from "./board.ts";
 import { selfHold } from "./examples.ts";
+import { ladder } from "./ladder_program.ts";
 
 const program = (): Project => ({ ...(selfHold() as any), board: "pc_board" });
 const context = { board: { inputs: 2, outputs: 2 }, blocks: kStandardBlocks };
@@ -173,8 +174,8 @@ describe("editor and board", { skip: !compilerFound && "g++ not found" }, () => 
 
   test("a project too large for the board stops the transfer before it starts", async () => {
     const large = program();
-    large.programs[0]!.networks = Array.from({ length: 120 }, () => ({
-      ...large.programs[0]!.networks[0]!,
+    ladder(large.programs[0]!).networks = Array.from({ length: 120 }, () => ({
+      ...ladder(large.programs[0]!).networks[0]!,
       logic: { kind: "contact", operand: "Start" } as const,
       comment: randomBytes(600).toString("base64"),
     }));

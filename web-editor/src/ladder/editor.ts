@@ -5,11 +5,12 @@
 import type { BlockType } from "../compiler/catalog.ts";
 import { compile } from "../compiler/compile.ts";
 import type { BoardPoints, CompileResult } from "../compiler/compile.ts";
-import { isName, parseAddress } from "../model/project.ts";
+import { isName, networksOf, parseAddress } from "../model/project.ts";
 import type {
   Block,
   Coil,
   Element,
+  LadderProgram,
   Network,
   Operand,
   Program,
@@ -407,12 +408,12 @@ export class Editor {
   }
 
   private networks(): Network[] {
-    return this.project.programs[this.program]!.networks;
+    return networksOf(this.project.programs[this.program]!);
   }
 
-  private withProgram(patch: Partial<Program>): Project {
+  private withProgram(patch: Partial<Omit<LadderProgram, "language">>): Project {
     const programs = this.project.programs.map((program, i) =>
-      i === this.program ? { ...program, ...patch } : program,
+      i === this.program ? ({ ...program, ...patch } as Program) : program,
     );
     return { ...this.project, programs };
   }
@@ -499,7 +500,7 @@ function blocksOf(project: Project): Block[] {
     else if (element.kind === "parallel") element.branches.forEach(walk);
   };
   for (const program of project.programs) {
-    for (const network of program.networks) {
+    for (const network of networksOf(program)) {
       walk(network.logic);
       for (const output of network.outputs) if (output.when !== undefined) walk(output.when);
     }
@@ -540,17 +541,19 @@ function renameOperands(
         return { ...node, branches: node.branches.map(element) };
     }
   };
-  const programs = project.programs.map((program) => ({
-    ...program,
-    networks: program.networks.map((network) => ({
-      ...network,
-      logic: element(network.logic),
-      outputs: network.outputs.map((output) => ({
-        ...output,
-        target: renamed(output.target),
-        ...(output.when === undefined ? {} : { when: element(output.when) }),
-      })),
+  const rewired = (network: Network): Network => ({
+    ...network,
+    logic: element(network.logic),
+    outputs: network.outputs.map((output) => ({
+      ...output,
+      target: renamed(output.target),
+      ...(output.when === undefined ? {} : { when: element(output.when) }),
     })),
-  }));
+  });
+  const programs = project.programs.map((program) =>
+    program.language === "ladder"
+      ? { ...program, networks: program.networks.map(rewired) }
+      : program,
+  );
   return { ...project, programs };
 }

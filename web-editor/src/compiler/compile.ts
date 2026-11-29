@@ -1,12 +1,14 @@
 // From the source of a project to the binary that the board runs.
 import { kMaxErrors, parseAddress } from "../model/project.ts";
-import type { Element, Network, Project, Variable } from "../model/project.ts";
+import type { Element, Network, Part, Project, Variable } from "../model/project.ts";
 import { checkProject } from "../model/project_check.ts";
 import type { ErrorCode, ProjectError } from "../model/project_check.ts";
-import { TypeCode, emptyProgram, kLimits, writeProgram } from "./binary.ts";
+import { Assembler } from "./assembler.ts";
+import { Op, TypeCode, emptyProgram, kLimits, writeProgram } from "./binary.ts";
 import type { ProgramImage } from "./binary.ts";
 import { isCatalog, kStandardBlocks } from "./catalog.ts";
 import type { BlockType } from "./catalog.ts";
+import { ChartCode, flatten } from "./grafcet.ts";
 import { LadderCode } from "./ladder.ts";
 import { Names, kAreas } from "./operands.ts";
 import type { Instance, Stored } from "./operands.ts";
@@ -24,7 +26,7 @@ export interface CompileOptions {
   blocks?: BlockType[]; // the catalog of the board; the standard blocks without it
 }
 
-// Where a variable lives in the memory of the program.
+// Where a variable or a step lives in the memory of the program.
 export interface VariablePlace {
   area: Stored["area"];
   index: number;
@@ -33,7 +35,8 @@ export interface VariablePlace {
 export interface CompileResult {
   binary: Uint8Array | null; // null with any error
   errors: ProjectError[];
-  places: Map<string, VariablePlace>; // by variable name, for the live view
+  // By the name of a variable, or X and the number of a step, for the live view.
+  places: Map<string, VariablePlace>;
 }
 
 const kAccess = { internal: 0, read: 1, readwrite: 2 };
@@ -93,6 +96,18 @@ function initialCell(variable: Variable): number {
   return new Int32Array(new Float32Array([value]).buffer)[0]!;
 }
 
+// A data cell for each step of every chart, in the order of the programs.
+function placeSteps(project: Project, image: ProgramImage): Map<number, number> {
+  const cells = new Map<number, number>();
+  for (const program of project.programs) {
+    if (program.language !== "grafcet") continue;
+    for (const { step } of flatten(program.chart).steps) {
+      cells.set(step.number, image.data.push(0) - 1);
+    }
+  }
+  return cells;
+}
+
 // Counts the points the program reaches, and reports those the board does not have.
 class Points {
   private readonly image: ProgramImage;
@@ -130,6 +145,7 @@ function instancesOf(
 ): Map<string, Instance> {
   const instances = new Map<string, Instance>();
   for (const program of project.programs) {
+    if (program.language !== "ladder") continue;
     program.networks.forEach((network, i) => {
       for (const [element, at] of elementsOf(network)) {
         if (element.kind !== "block") continue;
@@ -204,35 +220,67 @@ export function compile(source: unknown, options: CompileOptions = {}): CompileR
     return { binary: null, errors: [{ code: "badCatalog", at: "" }], places };
   }
   const instances = instancesOf(project, catalog, image, fail);
+  const steps = placeSteps(project, image);
+  for (const [number, index] of steps) {
+    places.set(`X${number}`, { area: "D", index });
+    variables.set(`x${number}`, { type: "BOOL", area: "D", index, readOnly: true });
+  }
   const missing = new Set<string>(); // addresses of the network that the board lacks
   const names = new Names(variables, instances, (stored, operand) => {
     if (!points.take(stored.area, stored.index)) missing.add(operand);
   });
-  const code = new LadderCode(names, image.memoryBits);
+  const out = new Assembler();
+  const ladder = new LadderCode(out, names, image.memoryBits);
+  const charts = new ChartCode({
+    out,
+    names,
+    image,
+    catalog,
+    steps,
+    lacking() {
+      const lacked = missing.size > 0;
+      missing.clear();
+      return lacked;
+    },
+  });
 
   let full = false;
+  // After each part of a program: true once it no longer fits.
+  const overflows = () =>
+    image.memoryBits + ladder.keptBits > kLimits.bits ||
+    image.data.length > kLimits.dataCells ||
+    image.blocks.length > kLimits.blocks ||
+    // One instruction is kept for the end.
+    out.code.length >= kLimits.instructions;
+  const chart = (parts: Part[], program: string) => {
+    if (full) return;
+    charts.chart(parts, (what, at) => fail(what, at, program));
+    if (overflows()) {
+      full = true;
+      fail("tooLarge", "chart", program);
+    }
+  };
   for (const program of project.programs) {
+    if (program.language === "grafcet") {
+      chart(program.chart, program.name);
+      continue;
+    }
     program.networks.forEach((network, i) => {
       if (full) return;
-      code.network(network, (what, at) => fail(what, at, program.name, i));
+      ladder.network(network, (what, at) => fail(what, at, program.name, i));
       for (const operand of missing) {
         for (const at of pathsOf(network, operand)) fail("noSuchPoint", at, program.name, i);
       }
       missing.clear();
-      if (image.memoryBits + code.keptBits > kLimits.bits) {
-        full = true;
-        fail("tooLarge", "logic", program.name, i);
-      }
-      // One instruction is kept for the end.
-      if (code.code.length >= kLimits.instructions) {
+      if (overflows()) {
         full = true;
         fail("tooLarge", "logic", program.name, i);
       }
     });
   }
-  code.end();
-  image.code = code.code;
-  image.memoryBits += code.keptBits;
+  out.emit(Op.end, 0);
+  image.code = out.code;
+  image.memoryBits += ladder.keptBits;
 
   if (errors.length === 0) {
     try {

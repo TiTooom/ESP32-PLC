@@ -1,6 +1,6 @@
 // What an operand of a project stands for: its type, and the instruction that reads it.
 import { parseAddress } from "../model/project.ts";
-import type { Operand, VariableType } from "../model/project.ts";
+import type { Comparison, Operand, VariableType } from "../model/project.ts";
 import type { ErrorCode } from "../model/project_check.ts";
 import { Area, Op } from "./binary.ts";
 import type { Instruction } from "./binary.ts";
@@ -27,11 +27,12 @@ export interface Instance {
   block: BlockType;
 }
 
-// Where a variable or a point of the board lives.
+// Where a variable, a step or a point of the board lives.
 export interface Stored {
   type: VariableType;
   area: keyof typeof kAreas;
   index: number;
+  readOnly?: boolean; // a step: its chart alone writes it
 }
 
 export const kAreas = {
@@ -128,7 +129,8 @@ export class Names {
     if (typeof operand !== "string" || operand.includes(".")) return "notWritable";
     const stored = this.stored(operand);
     if (stored === undefined) return "unknownName";
-    if (stored.area === "I" || stored.area === "IW") return "notWritable";
+    const input = stored.area === "I" || stored.area === "IW";
+    if (input || stored.readOnly === true) return "notWritable";
     return { type: stored.type, area: kAreas[stored.area], index: stored.index };
   }
 }
@@ -156,6 +158,27 @@ export function loadAs(value: Value, type: PinType): Instruction | null {
       return null;
   }
 }
+
+const kInteger: Record<Comparison, number> = {
+  "=": Op.eq,
+  "<>": Op.ne,
+  "<": Op.lt,
+  "<=": Op.le,
+  ">": Op.gt,
+  ">=": Op.ge,
+};
+const kReal: Record<Comparison, number> = {
+  "=": Op.feq,
+  "<>": Op.fne,
+  "<": Op.flt,
+  "<=": Op.fle,
+  ">": Op.fgt,
+  ">=": Op.fge,
+};
+
+// The instruction that compares two values of a type.
+export const comparisonOp = (op: Comparison, type: PinType): number =>
+  (type === "REAL" ? kReal : kInteger)[op];
 
 // The type in which two values are compared, or null if they cannot be.
 export function comparedAs(left: Value, right: Value): PinType | null {

@@ -1,7 +1,7 @@
 // What the live view asks the board about a program, and what the answers mean on its
 // drawing. The pins of blocks are not in the memory of the board: they are not watched.
 import type { CompileResult } from "../compiler/compile.ts";
-import { parseAddress } from "../model/project.ts";
+import { networksOf, parseAddress } from "../model/project.ts";
 import type { Element, Operand, Program, Variable } from "../model/project.ts";
 import type { Node } from "./edit.ts";
 
@@ -36,7 +36,7 @@ export function watched(program: Program, places: CompileResult["places"]): Watc
     else if (element.kind === "series") element.items.forEach(walk);
     else element.branches.forEach(walk);
   };
-  for (const network of program.networks) {
+  for (const network of networksOf(program)) {
     walk(network.logic);
     for (const output of network.outputs) {
       if (output.when !== undefined) walk(output.when);

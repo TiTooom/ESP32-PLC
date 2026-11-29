@@ -12,6 +12,7 @@ import type { Zone } from "../src/ladder/zones.ts";
 import type { Network, Project } from "../src/model/project.ts";
 import { checkShape } from "../src/model/project_check.ts";
 import { randomFrom, randomNetwork } from "./random.ts";
+import { ladder } from "./ladder_program.ts";
 
 const overlap = (a: Zone, b: { x: number; y: number; w: number; h: number }) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -137,10 +138,10 @@ test("every zone of random networks takes its tools", () => {
   for (let round = 0; round < 200; round++) {
     const random = randomFrom(round + 900);
     const project: Project = newProject("b");
-    project.programs[0]!.networks = [randomNetwork(random)];
+    ladder(project.programs[0]!).networks = [randomNetwork(random)];
     const edited = new Editor(project, context, () => {});
     for (let step = 0; step < 12; step++) {
-      const network = edited.project.programs[0]!.networks[0]!;
+      const network = ladder(edited.project.programs[0]!).networks[0]!;
       const output = random(3) === 0;
       const zones = zonesOf(layout(network), output);
       const zone = zones[random(zones.length)]!;

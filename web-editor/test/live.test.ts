@@ -10,6 +10,7 @@ import { formatValue, powered, reading, watched } from "../src/ladder/watch.ts";
 import type { Program, Project } from "../src/model/project.ts";
 import { compilerFound, startBoard } from "./board.ts";
 import { selfHold } from "./examples.ts";
+import { ladder } from "./ladder_program.ts";
 
 const context = { board: { inputs: 2, outputs: 2 } };
 
@@ -20,7 +21,7 @@ function demo(): Project {
     { name: "Speed", type: "REAL", initial: 1.5 },
     { name: "Count", type: "INT", initial: -3 },
   );
-  project.programs[0]!.networks.push({
+  ladder(project.programs[0]!).networks.push({
     logic: {
       kind: "series",
       items: [

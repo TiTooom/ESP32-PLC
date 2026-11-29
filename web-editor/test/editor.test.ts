@@ -11,6 +11,7 @@ import type { Block, Coil, Contact, Network, Project } from "../src/model/projec
 import { checkShape } from "../src/model/project_check.ts";
 import { compilerFound, runOnEngine } from "./engine.ts";
 import { randomFrom } from "./random.ts";
+import { ladder } from "./ladder_program.ts";
 
 const context = { board: { inputs: 8, outputs: 8 }, blocks: kStandardBlocks };
 
@@ -20,7 +21,7 @@ function editor(project: Project = newProject("board")) {
 }
 
 const network = (edited: Editor, index = 0): Network =>
-  edited.project.programs[edited.program]!.networks[index]!;
+  ladder(edited.project.programs[edited.program]!).networks[index]!;
 const selected = (edited: Editor) =>
   edited.selection === null ? null : pathText(edited.selection.path);
 const codes = (edited: Editor) => edited.errors().map((error) => error.code);
@@ -302,9 +303,9 @@ describe("editor", () => {
     assert.equal(edited.selection, null);
     edited.removeNetwork(1);
     edited.removeNetwork(0);
-    assert.deepEqual(edited.project.programs[0]!.networks, []);
+    assert.deepEqual(ladder(edited.project.programs[0]!).networks, []);
     edited.addNetwork();
-    assert.equal(edited.project.programs[0]!.networks.length, 1);
+    assert.equal(ladder(edited.project.programs[0]!).networks.length, 1);
   });
 
   test("programs are added, renamed and removed, never the last one", () => {
@@ -434,7 +435,8 @@ describe("editor", () => {
         assert.doesNotThrow(() => edited.errors(), where);
         const { selection } = edited;
         if (selection !== null) {
-          const held = edited.project.programs[edited.program]!.networks[selection.network]!;
+          const program = ladder(edited.project.programs[edited.program]!);
+          const held = program.networks[selection.network]!;
           assert.ok(nodeAt(held, selection.path) !== undefined, where);
         }
       }

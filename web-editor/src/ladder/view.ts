@@ -3,6 +3,7 @@
 // typed on the element. Every text goes in as text.
 import type { Status } from "../api/client.ts";
 import type { Live } from "../api/live.ts";
+import { networksOf } from "../model/project.ts";
 import type { ProjectError } from "../model/project_check.ts";
 import { errorText, text } from "../ui/text.ts";
 import type { Language, TextKey } from "../ui/text.ts";
@@ -132,7 +133,7 @@ export function createEditorView(
       values !== null && asked !== null && values.length === asked.operands.length
         ? reading(editor.project.variables, asked.operands, values)
         : null;
-    const networks = editor.project.programs[editor.program]!.networks;
+    const networks = networksOf(editor.project.programs[editor.program]!);
     for (const rung of element.querySelectorAll<HTMLElement>("[data-network]")) {
       const network = networks[Number(rung.dataset.network)];
       if (network === undefined) continue;
@@ -540,7 +541,7 @@ export function createEditorView(
   }
 
   function section(say: Words, errors: ProjectError[]): Child[] {
-    const list = editor.project.programs[editor.program]!.networks;
+    const list = networksOf(editor.project.programs[editor.program]!);
     const rungs = list.map((network, i) => {
       const drawing = layout(network, kMinWidth);
       const boxes = drawing.boxes.map((box) => pathText(box.path));
@@ -689,7 +690,7 @@ export function createEditorView(
     page = "program";
     rung = null;
     editor.selectProgram(program);
-    const network = editor.project.programs[program]!.networks[error.network]!;
+    const network = networksOf(editor.project.programs[program]!)[error.network]!;
     const drawing = layout(network, kMinWidth);
     const boxes = drawing.boxes.map((box) => pathText(box.path));
     const found = innermost(boxes, error.at);

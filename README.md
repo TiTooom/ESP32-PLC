@@ -127,8 +127,11 @@ Web interface: first password and login, ladder editor, transfer to the board, r
 stop, reading the project back, live values on the drawing, network settings, automatic
 start and password change, in English and French (see [the editor](web-editor/)).
 
-Not implemented yet: GRAFCET, code blocks, components in the editor, forcing, network
-values, OPC UA, Modbus.
+GRAFCET: charts are part of the [project format](docs/project-format.md#grafcet) and the
+compiler runs them on the engine, tested on a PC. **The editor cannot draw them yet.**
+
+Not implemented yet: the GRAFCET editor, code blocks, components in the editor, forcing,
+network values, OPC UA, Modbus.
 
 ### Scan cycle
 
@@ -287,7 +290,7 @@ python firmware/scripts/board_profile.py
    Ethernet and Wi-Fi station to be tried.
 4. Web ladder editor and live view. Written and tested on a PC: editor, transfer, run
    and stop, live values, settings. To be tried on a board.
-5. GRAFCET editor.
+5. GRAFCET. Model and compiler written and tested on a PC; editor and live view to do.
 6. Code blocks.
 7. Network protocols: OPC UA, Modbus, TCP text client.
 8. Other ESP32 chips and first release.

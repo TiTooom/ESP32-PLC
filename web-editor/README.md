@@ -56,10 +56,13 @@ access of a variable, forcing, export and import of a file. Large programs get s
 
 ## What exists
 
-- `src/model/`: the [project format](../docs/project-format.md) and its check.
+- `src/model/`: the [project format](../docs/project-format.md) and its check;
+  `condition.ts` reads the receptivities of GRAFCET.
 - `src/compiler/`: compiles a project into a
   [program binary](../docs/program-format.md): contacts, comparisons, series, parallels,
-  coils, set and reset, and the standard blocks. Not yet: components, STRING.
+  coils, set and reset, the standard blocks, and GRAFCET charts
+  ([ADR-0012](../docs/adr/0012-grafcet.md)). Not yet: components, STRING. **The editor
+  does not show charts yet.**
 - `src/ladder/`: the editor. Without any screen: `edit.ts` changes a network,
   `layout.ts` places its drawing, `zones.ts` the places a tool may go, `editor.ts` holds
   the project, the selection and the way back, `draft.ts` keeps it, `online.ts` works the
@@ -76,7 +79,7 @@ access of a variable, forcing, export and import of a file. Large programs get s
 The tests run the binaries of the compiler on the engine of the firmware, built for the
 PC from `../tests/cross/`: what the editor writes is judged by what will execute it.
 Random networks, with and without blocks, are compared with a plain evaluation of the
-same tree, and the wires of random drawings with what their network joins. The list of
+same tree, random charts with a plain evolution of their transitions, and the wires of random drawings with what their network joins. The list of
 standard blocks is compared with that of the engine. The client and the screens are
 tested against the web API of the firmware, built the same way. The built page is driven
 in a browser without a window, with a mouse and a keyboard: a self-hold and a timer made

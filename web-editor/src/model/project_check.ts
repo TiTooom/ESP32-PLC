@@ -1,13 +1,19 @@
 // The check of a project from a file or from the board. It never throws: it lists what is
 // wrong, with its place. What depends on the blocks of the board is left to the compiler.
+import { isFault, kMaxCondition, parseCondition, usesOf } from "./condition.ts";
 import {
   isName,
+  kMaxActions,
+  kMaxBranches,
+  kMaxChartDepth,
   kMaxDepth,
   kMaxElements,
   kMaxErrors,
   kMaxNameBytes,
   kMaxNetworks,
   kMaxPrograms,
+  kMaxStepNumber,
+  kMaxSteps,
   kMaxVariables,
   kProjectFormat,
   parseAddress,
@@ -37,6 +43,16 @@ export type ErrorCode =
   | "unknownName"
   | "notBoolean"
   | "notWritable"
+  // Of a GRAFCET.
+  | "badSequence"
+  | "badStep"
+  | "duplicateStep"
+  | "unknownStep"
+  | "badJump"
+  | "noInitialStep"
+  | "badInitialStep"
+  | "conflictingAction"
+  | "badCondition"
   // From the compiler.
   | "noSuchPoint"
   | "notSupported"
@@ -92,12 +108,56 @@ const kShape: ReadonlySet<ErrorCode> = new Set([
   "badAccess",
   "badLanguage",
   "badElement",
+  "badStep",
 ]);
 
 // What a name of the project stands for. Names are kept in lower case.
 interface Declared {
-  type?: VariableType; // of a variable; a block instance has none
-  input?: boolean; // a point of the board that is only read
+  type?: VariableType; // of a variable or a step; a block instance has none
+  input?: boolean; // only read: a point of the board, or a step
+  address?: string; // of a variable on a point of the board
+}
+
+// What the order of a sequence depends on. closed: nothing comes after it.
+interface Found {
+  kind: "step" | "transition" | "choice" | "parallel" | "jump";
+  closed: boolean;
+}
+
+// Where a sequence stands in a chart.
+type Context = "main" | "choice" | "parallel";
+
+// What is gathered along a chart, to be judged once it is whole.
+interface Chart {
+  // The scope of a step or a jump: the branch running with others that holds it, if any.
+  steps: Map<number, string>;
+  jumps: { step: number; scope: string; at: string }[];
+  targets: Map<string, boolean>; // true for a target held by continuous actions
+  found: number; // steps
+  initial: boolean;
+}
+
+// True if a part of this kind may come right after the one before.
+function follows(before: Found, kind: Found["kind"]): boolean {
+  switch (before.kind) {
+    case "step":
+      return kind === "transition" || kind === "choice";
+    case "transition":
+      return kind === "step" || kind === "parallel" || kind === "jump";
+    case "parallel":
+      return kind === "transition";
+    case "choice":
+      return !before.closed && kind === "step";
+    default:
+      return false;
+  }
+}
+
+// True if a sequence may end with this part.
+function ends(last: Found, context: Context): boolean {
+  if (context === "parallel") return last.kind === "step";
+  const open = context === "main" ? "step" : "transition";
+  return last.kind === open || last.closed;
 }
 
 class Check {
@@ -107,6 +167,10 @@ class Check {
   private network: number | undefined;
   private elements = 0;
   private networks = 0;
+  private steps = 0;
+  private variables: ReadonlySet<string> = new Set(); // their names, in lower case
+  private readonly numbers = new Set<number>(); // of the steps of every chart
+  private readonly numbered = new Set<number>(); // those already checked
   private readonly instances = new Set<string>();
   private readonly shapeOnly: boolean;
 
@@ -199,7 +263,10 @@ class Check {
       this.variable(variable, `variables[${i}]`, addresses),
     );
     const programs = this.list(project.programs, "programs", kMaxPrograms);
-    // An operand may name an instance declared further on: they are all noted first.
+    // An operand may name a step or an instance declared further on: they are all noted
+    // first.
+    this.variables = new Set(this.names.keys());
+    this.collectSteps(programs);
     this.collectBlocks(programs);
     const taken = new Set<string>();
     programs.forEach((program, i) => this.checkProgram(program, `programs[${i}]`, taken));
@@ -247,29 +314,50 @@ class Check {
     this.define(variable.name, `${at}.name`, {
       type: typed ? (type as VariableType) : "BOOL",
       input,
+      address: typeof address === "string" ? address : undefined,
     });
   }
 
-  // Notes the block instances of every network. Walks without recursion: the depth is
+  // Calls told on every object the values hold. Walks without recursion: the depth is
   // judged later.
-  private collectBlocks(programs: unknown[]): void {
-    const waiting: unknown[] = [...programs];
+  private every(values: unknown[], told: (node: Record_) => void): void {
+    const waiting = [...values];
     for (let seen = 0; waiting.length > 0 && seen < 8 * kMaxElements; seen++) {
       const value = waiting.pop();
       if (typeof value !== "object" || value === null) continue;
       const node = value as Record_;
-      if (node.kind === "block" && typeof node.name === "string") {
-        const key = node.name.toLowerCase();
-        if (!this.names.has(key)) this.names.set(key, {});
-      }
+      told(node);
       for (const child of Object.values(node)) {
         if (typeof child === "object" && child !== null) waiting.push(child);
       }
     }
   }
 
+  // Notes the steps of every chart: a program reads them by their names.
+  private collectSteps(programs: unknown[]): void {
+    this.every(programs, ({ kind, number }) => {
+      if (kind !== "step" || !isStepNumber(number)) return;
+      this.numbers.add(number);
+      const key = `x${number}`;
+      if (!this.names.has(key)) this.names.set(key, { type: "BOOL", input: true });
+    });
+  }
+
+  // Notes the block instances of every network.
+  private collectBlocks(programs: unknown[]): void {
+    this.every(programs, ({ kind, name }) => {
+      if (kind !== "block" || typeof name !== "string") return;
+      const key = name.toLowerCase();
+      if (!this.names.has(key)) this.names.set(key, {});
+    });
+  }
+
   private checkProgram(value: unknown, at: string, taken: Set<string>): void {
-    const program = this.object(value, at, ["name", "language", "networks"]);
+    const language = (value as Record_ | null | undefined)?.language;
+    const body =
+      language === "ladder" ? ["networks"] : language === "grafcet" ? ["chart"] : null;
+    const keys = ["name", "language", ...(body ?? ["networks", "chart"])];
+    const program = this.object(value, at, keys);
     if (program === null) return;
     const name = program.name;
     if (typeof name !== "string" || !isName(name)) {
@@ -279,9 +367,23 @@ class Check {
     } else {
       taken.add(name.toLowerCase());
     }
-    if (program.language !== "ladder") this.fail("badLanguage", `${at}.language`);
+    if (body === null) {
+      this.fail("badLanguage", `${at}.language`);
+      return;
+    }
+    const label = typeof name === "string" ? name.slice(0, 64) : "";
+    if (language === "grafcet") {
+      if (!Array.isArray(program.chart)) {
+        this.fail("badShape", `${at}.chart`);
+        return;
+      }
+      this.program = label;
+      this.checkChart(program.chart);
+      this.program = undefined;
+      return;
+    }
     const networks = this.list(program.networks, `${at}.networks`, kMaxNetworks);
-    this.program = typeof name === "string" ? name.slice(0, 64) : "";
+    this.program = label;
     networks.forEach((network, i) => {
       if (++this.networks > kMaxNetworks) {
         if (this.networks === kMaxNetworks + 1) this.fail("tooMany", "networks");
@@ -292,6 +394,188 @@ class Check {
       this.network = undefined;
     });
     this.program = undefined;
+  }
+
+  private checkChart(value: unknown[]): void {
+    const chart: Chart = {
+      steps: new Map(),
+      jumps: [],
+      targets: new Map(),
+      found: 0,
+      initial: false,
+    };
+    this.sequence(chart, value, "chart", 0, "main", "");
+    if (chart.found > 0 && !chart.initial) this.fail("noInitialStep", "chart");
+    for (const { step, scope, at } of chart.jumps) {
+      const there = chart.steps.get(step);
+      if (there === undefined) this.fail("unknownStep", at, `X${step}`);
+      else if (there !== scope) this.fail("badJump", at, `X${step}`);
+    }
+  }
+
+  // True if nothing comes after the sequence: it ends by leading elsewhere.
+  private sequence(
+    chart: Chart,
+    value: unknown,
+    at: string,
+    depth: number,
+    context: Context,
+    scope: string,
+  ): boolean {
+    const found = this.list(value, at, kMaxElements).map((part, i) =>
+      this.part(chart, part, `${at}[${i}]`, depth, scope),
+    );
+    if (!Array.isArray(value)) return false;
+    const wrong = misplaced(found, context);
+    if (wrong !== null) this.fail("badSequence", wrong < 0 ? at : `${at}[${wrong}]`);
+    return found.at(-1)?.closed === true;
+  }
+
+  // What the order of a sequence needs to know of a part, or null if it is none.
+  private part(
+    chart: Chart,
+    value: unknown,
+    at: string,
+    depth: number,
+    scope: string,
+  ): Found | null {
+    if (!this.count(at)) return null;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      this.fail("badShape", at);
+      return null;
+    }
+    const kind = (value as Record_).kind;
+    const keys: Record<string, string[]> = {
+      step: ["kind", "number", "initial", "actions", "comment"],
+      transition: ["kind", "condition", "comment"],
+      choice: ["kind", "branches"],
+      parallel: ["kind", "branches"],
+      jump: ["kind", "step"],
+    };
+    if (typeof kind !== "string" || !Object.hasOwn(keys, kind)) {
+      this.fail("badElement", at, shown(kind));
+      return null;
+    }
+    const part = this.object(value, at, keys[kind]!)!;
+    let closed = false;
+    switch (kind) {
+      case "step":
+        this.step(chart, part, at, scope);
+        break;
+      case "transition":
+        this.comment(part.comment, `${at}.comment`);
+        this.condition(part.condition, `${at}.condition`);
+        break;
+      case "jump":
+        closed = true;
+        if (!isStepNumber(part.step)) {
+          this.fail(typeof part.step === "number" ? "badStep" : "badShape", `${at}.step`);
+        } else {
+          chart.jumps.push({ step: part.step, scope, at: `${at}.step` });
+        }
+        break;
+      default: {
+        if (depth === kMaxChartDepth) {
+          this.fail("tooDeep", at);
+          return null;
+        }
+        const branches = this.list(part.branches, `${at}.branches`, kMaxBranches);
+        if (Array.isArray(part.branches) && branches.length < 2) {
+          this.fail("badShape", `${at}.branches`);
+        }
+        const together = kind === "parallel";
+        const gone = branches.map((branch, i) => {
+          const place = `${at}.branches[${i}]`;
+          const context = together ? "parallel" : "choice";
+          const held = together ? place : scope;
+          return this.sequence(chart, branch, place, depth + 1, context, held);
+        });
+        closed = !together && gone.length > 0 && gone.every(Boolean);
+      }
+    }
+    return { kind: kind as Found["kind"], closed };
+  }
+
+  private step(chart: Chart, step: Record_, at: string, scope: string): void {
+    if (++this.steps === kMaxSteps + 1) this.fail("tooMany", at);
+    chart.found++;
+    const { number, initial } = step;
+    this.optional(initial, "boolean", `${at}.initial`);
+    // A second one, or one among sequences that run together, would double the activity
+    // of the chart or leave a synchronization waiting for ever.
+    if (initial === true) {
+      if (chart.initial || scope !== "") this.fail("badInitialStep", `${at}.initial`);
+      chart.initial = true;
+    }
+    this.comment(step.comment, `${at}.comment`);
+    if (!isStepNumber(number)) {
+      this.fail(typeof number === "number" ? "badStep" : "badShape", `${at}.number`);
+    } else if (this.numbered.has(number)) {
+      this.fail("duplicateStep", `${at}.number`, `X${number}`);
+    } else {
+      this.numbered.add(number);
+      chart.steps.set(number, scope);
+      if (this.variables.has(`x${number}`)) {
+        this.fail("duplicateName", `${at}.number`, `X${number}`);
+      }
+    }
+    if (step.actions === undefined) return;
+    this.list(step.actions, `${at}.actions`, kMaxActions).forEach((action, i) =>
+      this.action(chart, action, `${at}.actions[${i}]`),
+    );
+  }
+
+  private action(chart: Chart, value: unknown, at: string): void {
+    if (!this.count(at)) return;
+    const kind = (value as Record_ | null | undefined)?.kind;
+    const held = kind === "continuous";
+    const known = held || kind === "set" || kind === "reset";
+    const further = !known ? ["when", "on"] : held ? ["when"] : ["on"];
+    const action = this.object(value, at, ["kind", "target", ...further]);
+    if (action === null) return;
+    if (!known) {
+      this.fail("badElement", `${at}.kind`, shown(kind));
+    } else if (held) {
+      if (action.when !== undefined) this.condition(action.when, `${at}.when`);
+    } else if (action.on !== "activation" && action.on !== "deactivation") {
+      this.fail("badElement", `${at}.on`);
+    }
+    const target = action.target;
+    if (typeof target !== "string") {
+      this.wrongOperand(`${at}.target`);
+      return;
+    }
+    const found = this.written(target, `${at}.target`);
+    if (found === null || !known) return;
+    // A variable on a point of the board and the address of that point are one target.
+    const key = (found.address ?? target).toLowerCase();
+    if (chart.targets.get(key) === !held) {
+      this.fail("conflictingAction", `${at}.target`, target);
+    } else {
+      chart.targets.set(key, held);
+    }
+  }
+
+  private condition(value: unknown, at: string): void {
+    if (typeof value !== "string") {
+      this.fail("badShape", at);
+      return;
+    }
+    if (value.length > kMaxCondition) {
+      this.fail("tooMany", at);
+      return;
+    }
+    const tree = parseCondition(value);
+    if (isFault(tree)) {
+      this.fail("badCondition", at, tree.at);
+      return;
+    }
+    const uses = usesOf(tree);
+    for (const name of uses.booleans) this.boolean(name, at);
+    for (const name of uses.values) this.named(name, at);
+    for (const step of uses.steps) {
+      if (!this.numbers.has(step)) this.fail("unknownStep", at, `X${step}`);
+    }
   }
 
   private checkNetwork(value: unknown): void {
@@ -468,14 +752,42 @@ class Check {
       this.wrongOperand(`${at}.target`);
       return;
     }
-    const found = this.named(target, `${at}.target`);
-    if (found === null) return;
-    if (found.type === undefined || found.input === true) {
-      this.fail("notWritable", `${at}.target`, target);
-    } else if (found.type !== "BOOL") {
-      this.fail("notBoolean", `${at}.target`, target);
-    }
+    this.written(target, `${at}.target`);
   }
+
+  // What a boolean written under this name is, or null once reported.
+  private written(target: string, at: string): Declared | null {
+    const found = this.named(target, at);
+    if (found === null) return null;
+    if (found.type === undefined || found.input === true) {
+      this.fail("notWritable", at, target);
+    } else if (found.type !== "BOOL") {
+      this.fail("notBoolean", at, target);
+    } else {
+      return found;
+    }
+    return null;
+  }
+}
+
+function isStepNumber(value: unknown): value is number {
+  const whole = Number.isInteger(value);
+  return whole && (value as number) >= 0 && (value as number) <= kMaxStepNumber;
+}
+
+// The first part that is not where it may be, -1 for an empty branch, or null. A part that
+// is none is already reported: nothing is said about its neighbours.
+function misplaced(found: (Found | null)[], context: Context): number | null {
+  if (found.length === 0) return context === "main" ? null : -1;
+  const wanted = context === "choice" ? "transition" : "step";
+  if (found[0] && found[0].kind !== wanted) return 0;
+  for (let i = 1; i < found.length; i++) {
+    const before = found[i - 1];
+    const part = found[i];
+    if (before && part && !follows(before, part.kind)) return i;
+  }
+  const last = found.at(-1);
+  return last && !ends(last, context) ? found.length - 1 : null;
 }
 
 // A faulty value for an error, without turning it into text: it may not bear it.

@@ -1,29 +1,12 @@
 // The instructions of ladder networks, for the stack machine of the engine.
-import type { Block, Coil, Compare, Comparison, Element, Network } from "../model/project.ts";
+import type { Block, Coil, Compare, Element, Network } from "../model/project.ts";
 import type { ErrorCode } from "../model/project_check.ts";
+import type { Assembler } from "./assembler.ts";
 import { Area, Op, kLimits } from "./binary.ts";
-import type { Instruction } from "./binary.ts";
-import { comparedAs, isFailure, loadAs, pinOf } from "./operands.ts";
+import { comparedAs, comparisonOp, isFailure, loadAs, pinOf } from "./operands.ts";
 import type { Names } from "./operands.ts";
 
 export type Report = (code: ErrorCode, at: string) => void;
-
-const kInteger: Record<Comparison, number> = {
-  "=": Op.eq,
-  "<>": Op.ne,
-  "<": Op.lt,
-  "<=": Op.le,
-  ">": Op.gt,
-  ">=": Op.ge,
-};
-const kReal: Record<Comparison, number> = {
-  "=": Op.feq,
-  "<>": Op.fne,
-  "<": Op.flt,
-  "<=": Op.fle,
-  ">": Op.fgt,
-  ">=": Op.fge,
-};
 
 function holdsBlock(element: Element): boolean {
   switch (element.kind) {
@@ -39,18 +22,17 @@ function holdsBlock(element: Element): boolean {
 }
 
 export class LadderCode {
-  readonly code: Instruction[] = [];
   // Memory bits that keep the power at the start of the parallels that hold blocks.
   keptBits = 0;
+  private readonly out: Assembler;
   private readonly names: Names;
   private readonly firstKept: number;
   private level = 0; // of such parallels, one within another
-  private depth = 0;
-  private deepest = 0;
   private report: Report = () => {};
 
   // firstKept: the first memory bit that no variable uses.
-  constructor(names: Names, firstKept: number) {
+  constructor(out: Assembler, names: Names, firstKept: number) {
+    this.out = out;
     this.names = names;
     this.firstKept = firstKept;
   }
@@ -58,9 +40,9 @@ export class LadderCode {
   // The power of a network is worked out once, then given to each output in turn.
   network(network: Network, report: Report): void {
     this.report = report;
-    this.deepest = 0;
+    this.out.measure();
     if (holdsBlock(network.logic)) {
-      this.push(1);
+      this.out.push(1);
       this.pass(network.logic, "logic");
     } else {
       this.truth(network.logic, "logic");
@@ -69,26 +51,11 @@ export class LadderCode {
       if (i < network.outputs.length - 1) this.emit(Op.dup, 1);
       this.output(output, `outputs[${i}]`);
     });
-    if (this.deepest > kLimits.stackDepth) report("tooComplex", "logic");
+    if (this.out.measure() > kLimits.stackDepth) report("tooComplex", "logic");
   }
 
-  end(): void {
-    this.emit(Op.end, 0);
-  }
-
-  // change: what the instruction adds to the stack.
   private emit(op: number, change: number, a = 0, b = 0, c = 0): void {
-    this.code.push({ op, a, b, c });
-    this.depth += change;
-    this.deepest = Math.max(this.deepest, this.depth);
-  }
-
-  private add({ op, a, b, c }: Instruction): void {
-    this.emit(op, 1, a, b, c);
-  }
-
-  private push(value: number): void {
-    this.emit(Op.push, 1, 0, 0, value);
+    this.out.emit(op, change, a, b, c);
   }
 
   // Takes the power on the stack through an element, and leaves the power after it.
@@ -131,10 +98,10 @@ export class LadderCode {
         const value = this.names.value(element.operand);
         if (isFailure(value) || value.kind !== "BOOL") {
           this.report(isFailure(value) ? value : "notBoolean", `${at}.operand`);
-          this.push(0);
+          this.out.push(0);
           break;
         }
-        this.add(value.load);
+        this.out.add(value.load);
         if (element.negated === true) this.emit(Op.not, 0);
         break;
       }
@@ -154,7 +121,7 @@ export class LadderCode {
 
   private chain(elements: Element[], at: string, join: number): void {
     // An empty series is a wire.
-    if (elements.length === 0) this.push(1);
+    if (elements.length === 0) this.out.push(1);
     elements.forEach((element, i) => {
       this.truth(element, `${at}[${i}]`);
       if (i > 0) this.emit(join, -1);
@@ -167,19 +134,19 @@ export class LadderCode {
     if (isFailure(left) || isFailure(right)) {
       if (isFailure(left)) this.report(left, `${at}.left`);
       if (isFailure(right)) this.report(right, `${at}.right`);
-      this.push(0);
+      this.out.push(0);
       return;
     }
     const type = comparedAs(left, right);
     const ordered = element.op !== "=" && element.op !== "<>";
     if (type === null || (type === "BOOL" && ordered)) {
       this.report("typeMismatch", at);
-      this.push(0);
+      this.out.push(0);
       return;
     }
-    this.add(loadAs(left, type)!);
-    this.add(loadAs(right, type)!);
-    this.emit((type === "REAL" ? kReal : kInteger)[element.op], -1);
+    this.out.add(loadAs(left, type)!);
+    this.out.add(loadAs(right, type)!);
+    this.emit(comparisonOp(element.op, type), -1);
   }
 
   // Takes the power off the stack as the input of the block, and pushes its output.
@@ -217,7 +184,7 @@ export class LadderCode {
         this.report(isFailure(value) ? value : "typeMismatch", `${at}.pins.${key}`);
         return;
       }
-      this.add(load);
+      this.out.add(load);
       this.emit(Op.setPin, -1, number, index);
     });
     this.emit(Op.call, 0, 0, index);
@@ -237,7 +204,7 @@ export class LadderCode {
       this.emit(Op.store, -1, target.area, target.index);
     });
     if (powerOut >= 0) this.emit(Op.getPin, 1, powerOut, index);
-    else this.push(0);
+    else this.out.push(0);
   }
 
   // Takes the power off the stack.

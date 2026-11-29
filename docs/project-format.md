@@ -90,10 +90,15 @@ No other key is accepted, here or in any object below.
 A variable without an address is placed by the compiler. STRING variables will come with
 the components.
 
-## Programs and networks
+## Programs
 
-A program has a `name`, a `language` (`ladder`; GRAFCET later) and its `networks`, 500
-at most in a project. A network has:
+A program has a `name` and a `language`: `ladder`, with its `networks`, or `grafcet`,
+with its `chart` (see [GRAFCET](#grafcet)). Programs of both languages share the
+variables.
+
+## Ladder networks
+
+A ladder program holds `networks`, 500 at most in a project. A network has:
 
 | Key | Content |
 |---|---|
@@ -113,7 +118,8 @@ A network is a tree of series and parallel elements: no other wiring can be writ
 | `series` | `items` | through each item in turn; with no item, a wire |
 | `parallel` | `branches` (two at least, none of them empty) | through any branch |
 
-Elements nest 32 levels at most; a project holds 4000 elements and coils at most.
+Elements nest 32 levels at most; a project holds 4000 elements, coils, parts of charts
+and actions at most.
 Characters at most: 1000 in a comment, 200 in the name of the project and of the board,
 100 in an operand, 47 in the type of a block and the name of a pin; 16 pins in a block.
 
@@ -128,11 +134,122 @@ Characters at most: 1000 in a comment, 200 in the name of the project and of the
 `when` is an element: a further condition of this output alone. A target is a boolean
 variable or output.
 
+## GRAFCET
+
+A chart is a list of parts, from top to bottom, following IEC 60848. The links are not
+written: the order of the parts and their branches make them.
+
+```json
+{
+  "name": "Cycle",
+  "language": "grafcet",
+  "chart": [
+    { "kind": "step", "number": 0, "initial": true },
+    { "kind": "transition", "condition": "Start AND NOT Stop" },
+    { "kind": "step", "number": 1, "actions": [
+      { "kind": "continuous", "target": "Motor" },
+      { "kind": "continuous", "target": "Lamp", "when": "2s/X1" }
+    ] },
+    { "kind": "transition", "condition": "Stop" },
+    { "kind": "jump", "step": 0 }
+  ]
+}
+```
+
+| `kind` | Keys | Meaning |
+|---|---|---|
+| `step` | `number` (0 to 999), `initial`, `actions`, `comment` | a state of the sequence |
+| `transition` | `condition`, `comment` | leads from the steps before it to those after it |
+| `choice` | `branches` | one sequence or another: divergence and convergence in OR |
+| `parallel` | `branches` | sequences that run together: divergence and convergence in AND |
+| `jump` | `step` | leads to this step instead of what would come next |
+
+A chart holds as many steps as wanted within 128 in a project; their numbers are unique
+in the project. A choice or a parallel holds 2 to 16 branches, 8 levels deep at most.
+
+### Order of the parts
+
+- The chart begins with a step. **One** of its steps is marked `initial`, outside any
+  parallel: a second one would run the chart twice over, or leave the end of a parallel
+  waiting for ever.
+- Steps and transitions alternate. A step is followed by a transition or a choice; a
+  transition by a step, a parallel or a jump.
+- Each branch of a **choice** begins with a transition and ends with a transition, which
+  leads to the step after the choice, or with a jump. A choice whose branches all jump
+  has nothing after it.
+- A **parallel** stands between two transitions: the first one enters the first step of
+  every branch, the second one waits for all their last steps. Each branch begins and
+  ends with a step.
+- The chart ends with a step, with a jump, or with a choice whose branches all jump.
+- A **jump** stays in its chart, and in its branch of a parallel: it can neither enter
+  nor leave sequences that run together.
+
+### Actions
+
+16 at most for a step. A target is a boolean variable or output.
+
+| `kind` | Keys | Effect |
+|---|---|---|
+| `continuous` | `target`, `when` | the target is true while one of its steps is active and its condition (`when`, optional) holds, false otherwise |
+| `set` | `target`, `on` | the target becomes true when the step is activated or deactivated (`on`: `activation`, `deactivation`) |
+| `reset` | `target`, `on` | the same, false |
+
+In one chart, a target is either held by continuous actions or written by set and reset;
+a variable on a point of the board and the address of that point are one target.
+A delayed action has the condition `2s/X1` (step 1 active for 2 s), a limited one
+`NOT 2s/X1`.
+
+### Conditions
+
+The condition of a transition (its receptivity) and of an action is a text of 200
+characters at most. Keywords and names ignore the case of letters.
+
+| Form | True |
+|---|---|
+| `Start`, `%I0`, `Delay.Q`, `X3` | while the boolean is true; `X3` while step 3 is active |
+| `1`, `TRUE`, `0`, `FALSE` | always, never |
+| `RE(a)`, `FE(a)` | for one scan, when `a` becomes true, becomes false |
+| `2s/X3` | once step 3 has been active for 2 s |
+| `Count >= 5`, `Delay.ET < 500ms` | while the comparison holds (see [Types](#types)) |
+| `NOT a`, `a AND b`, `a XOR b`, `a OR b`, `(a)` | `NOT` binds first, then `AND`, `XOR`, `OR` |
+
+A time is written with `h`, `m` or `min`, `s` and `ms`, largest first: `1m30s`, `1.5s`,
+`T#2s`. Parentheses and `NOT` nest 16 levels at most; a condition that mixes `OR`, `XOR`
+and `AND` at many levels may pass the stack of the engine before that (`tooComplex`).
+
+### Evolution
+
+Each chart evolves **once at each scan**, in the order of the programs:
+
+1. The edges (`RE`, `FE`) are read from the values as the chart finds them.
+2. The first scan of a run activates the initial steps, and clears no transition.
+3. Every transition whose steps are all active and whose condition holds is cleared,
+   all of them judged on the same situation.
+4. Their steps are left, then the steps they lead to are entered: a step left and entered
+   in the same scan **stays active**, with its time, and is not activated again.
+5. The actions of deactivation are done, then those of activation, then the continuous
+   ones.
+
+- No search for a stable situation: a transition just reached is judged at the next scan.
+  A fleeting step lasts one scan and its actions are done.
+- Two branches of a choice whose conditions hold together are both taken, as the standard
+  says: write conditions that exclude each other.
+- The time of a step starts when the chart that reads it sees the step active: at once
+  in its own chart; for a step of a program that runs later, at the next scan.
+- On the first scan of a run, a value already true counts as a rising edge, as with
+  `R_TRIG`. Only an action can see it: no transition is cleared on that scan.
+- The edge of a step is seen one scan after its activation.
+- A stop forgets the situation: a run starts from the initial steps. Steps are not
+  retained.
+- The last write of a variable wins, as between networks: a chart that holds a target
+  writes it at each scan, active or not.
+
 ## Operands and names
 
 An operand is a text or a constant (number, `true`, `false`):
 
 - the name of a variable;
+- a step: `X` and its number, read only;
 - an address of the board: `%I0`, `%Q3`, `%IW0`, `%QW1`;
 - a pin of a block instance: `LampDelay.Q`.
 
@@ -141,7 +258,8 @@ A contact takes a text that names a boolean.
 Names of variables, programs and block instances start with a letter or `_`, hold
 letters, digits and `_`, 47 characters at most, and are not `TRUE` or `FALSE`. Two names
 that differ only by letter case are the same. A block instance appears once in the
-project and does not share the name of a variable.
+project and does not share the name of a variable. While a step `3` exists, `X3` names it
+alone: no variable nor instance takes that name.
 
 ## Compilation
 
@@ -149,6 +267,10 @@ project and does not share the name of a variable.
 [program binary](program-format.md), with the standard blocks. **Components of a board
 and STRING variables are not compiled yet.**
 
+- Each step and each chart takes a data cell, as do the transitions, the edges and the
+  activity that set and reset follow. Each time read by the conditions of a chart takes a
+  `TON` block, one for the same time of the same step. Steps are not symbols of the
+  binary.
 - Programs run in their order, networks in theirs. The power of a network is worked out
   once, then given to each output in turn; a `when` is worked out when its output comes.
 - Set makes the target true while there is power, reset makes it false; the last output
@@ -198,7 +320,8 @@ Nothing else is converted.
 ## Errors
 
 The check and the compiler give a list, 100 errors at most, each with a code, the program, the network
-(from 0) and the path of the faulty value. The editor translates the codes.
+of a ladder program (from 0) and the path of the faulty value, such as
+`chart[2].condition` in a chart. The editor translates the codes.
 
 | Code | Meaning |
 |---|---|
@@ -220,7 +343,7 @@ The check and the compiler give a list, 100 errors at most, each with a code, th
 | `notWritable` | an input or a pin cannot be written by a coil |
 | `noSuchPoint` | the board has no such input or output (compiler) |
 | `notSupported` | components of the board are not compiled yet (compiler) |
-| `tooComplex` | a network nests more than the engine can work out (compiler) |
+| `tooComplex` | a network or a chart nests more than the engine can work out (compiler) |
 | `tooLarge` | the program passes a limit of the [program format](program-format.md) (compiler) |
 | `unknownBlock`, `unknownPin` | not in the catalog (compiler) |
 | `powerPin` | the power input of a block is named among its pins (compiler) |
@@ -228,3 +351,12 @@ The check and the compiler give a list, 100 errors at most, each with a code, th
 | `typeMismatch` | see Types (compiler) |
 | `notReadable` | only the outputs of a block can be read (compiler) |
 | `badCatalog` | the list of blocks given to the compiler cannot be read |
+| `badSequence` | a part of a chart is not where it may be |
+| `badStep` | a step number is not a whole number from 0 to 999 |
+| `duplicateStep` | two steps have the same number |
+| `unknownStep` | no step has this number |
+| `badJump` | a jump enters or leaves sequences that run together |
+| `noInitialStep` | no step of a chart is initial |
+| `badInitialStep` | a second initial step in a chart, or one inside a parallel |
+| `conflictingAction` | a target is both held by continuous actions and set or reset |
+| `badCondition` | a condition cannot be read |

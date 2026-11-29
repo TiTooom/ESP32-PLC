@@ -7,7 +7,12 @@ export const kMaxNameBytes = 47; // of the program format
 export const kMaxVariables = 256; // each may become a symbol of the binary
 export const kMaxPrograms = 32;
 export const kMaxNetworks = 500; // in a project
-export const kMaxElements = 4000; // in a project
+export const kMaxElements = 4000; // in a project, with the parts and actions of charts
+export const kMaxSteps = 128; // in a project
+export const kMaxStepNumber = 999;
+export const kMaxActions = 16; // of a step
+export const kMaxBranches = 16; // of a choice or of sequences that run together
+export const kMaxChartDepth = 8; // of branches, one within another
 export const kMaxDepth = 32; // of the elements of a network
 export const kMaxErrors = 100;
 
@@ -80,11 +85,63 @@ export interface Network {
   outputs: Coil[]; // one at least
 }
 
-export interface Program {
+export interface LadderProgram {
   name: string;
   language: "ladder";
   networks: Network[];
 }
+
+// An action of a step. A continuous one holds its target true while the step is active and
+// its condition holds; the others write it once, when the step becomes active or inactive.
+export type Action =
+  | { kind: "continuous"; target: string; when?: string }
+  | { kind: "set" | "reset"; target: string; on: "activation" | "deactivation" };
+
+export interface Step {
+  kind: "step";
+  number: number; // read by the program as X and this number
+  initial?: boolean;
+  actions?: Action[];
+  comment?: string;
+}
+
+export interface Transition {
+  kind: "transition";
+  condition: string; // model/condition.ts
+  comment?: string;
+}
+
+// One of the branches is taken: each begins with a transition.
+export interface Choice {
+  kind: "choice";
+  branches: Part[][];
+}
+
+// All the branches run together: each begins and ends with a step.
+export interface Simultaneous {
+  kind: "parallel";
+  branches: Part[][];
+}
+
+// Leads to a step, instead of the one that would come next.
+export interface Jump {
+  kind: "jump";
+  step: number;
+}
+
+export type Part = Step | Transition | Choice | Simultaneous | Jump;
+
+export interface GrafcetProgram {
+  name: string;
+  language: "grafcet";
+  chart: Part[]; // from top to bottom
+}
+
+export type Program = LadderProgram | GrafcetProgram;
+
+// The networks of a ladder program; a chart has none.
+export const networksOf = (program: Program): Network[] =>
+  program.language === "ladder" ? program.networks : [];
 
 export interface Project {
   format: typeof kProjectFormat;
