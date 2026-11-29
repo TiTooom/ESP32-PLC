@@ -66,6 +66,7 @@ pio test -e native -f test_program_fuzz -v   # one suite, with its output
 | `test_component_groups` | components shared between tasks, long safe states, command timeouts |
 | `test_services_store` | program slots, power cuts, crash count, stall detector |
 | `test_services_runner` | a whole station across restarts and power cycles, retained values |
+| `test_services_exchange` | variables shared with a network service: reading, writing between cycles, refusals, two threads |
 | `test_component_text` | STRING pins: bindings in a program, texts to and from a component |
 | `test_component_examples` | the component template and the SHT3x sensor with fake hardware |
 | `test_crc32` | CRC-32 values and chaining |

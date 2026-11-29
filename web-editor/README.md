@@ -1,8 +1,8 @@
 # web-editor
 
 Web interface served by the ESP32: ladder and GRAFCET editor, transfer, run and stop,
-live values, and the settings of the board. Tried in a browser on a PC with the web API of
-the firmware behind, **not yet served by a board**.
+live values, and the settings of the board. Tested in a browser on a PC with the web API
+of the firmware behind; served by a DevKitC in first trials by hand.
 
 ## The editor
 

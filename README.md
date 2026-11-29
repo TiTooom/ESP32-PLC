@@ -6,12 +6,13 @@ browser.
 > Status: being written, not ready for use. The engine, the board drivers, the runtime,
 > the component system and the web interface are written and tested on a PC. The firmware
 > builds for two ESP32-S3 boards, with the web page inside: ladder and GRAFCET editor, run
-> and stop, transfer, live values and network settings. **First trials on hardware**
-> (before the page existed): on an ESP32-S3-DevKitC-1 with nothing wired to it, a
-> password, a program upload, run and stop, live values and the reset by button worked
-> through its access point. **The page has never been served by a board.** Ethernet,
-> joining a Wi-Fi network, real inputs and outputs and the Waveshare board have not been
-> tried. See
+> and stop, transfer, live values and network settings. **First trials on hardware**, on
+> an ESP32-S3-DevKitC-1 with nothing wired to it, through its access point: a password, a
+> program upload, run and stop, live values and the reset by button worked; the board
+> then served the page, and first trials by hand of the editor, of GRAFCET charts and of
+> code boxes went well. They did not check every function: loops decided while running
+> and what came after them have not been tried. Ethernet, joining a Wi-Fi network, real
+> inputs and outputs and the Waveshare board have not been tried. See
 > [the editor](web-editor/),
 > [the program format](docs/program-format.md),
 > [the board profiles](docs/board-profile.md),
@@ -104,7 +105,7 @@ start, detection of a silent or restarted expander (see
 
 In `firmware/lib/services/` and `firmware/lib/esp32/`: the scan task, the watchdogs,
 two program slots in flash, retained variables and the fall back after repeated crashes
-(see [the runtime](docs/runtime.md)). The ESP32 code is compiled, not run.
+(see [the runtime](docs/runtime.md)). The ESP32 code has run on a DevKitC only.
 
 Network settings (factory values, check, file in flash) and choice of the links: plant
 network first, else the access point of the board (see
@@ -117,8 +118,9 @@ Web API logic: routes for status, program upload, run and stop, project, network
 settings and live values, with flash writes handed to the scan task (see
 [the web API](docs/api.md)).
 
-On the chip (compiled, not run): Wi-Fi station and access point, W5500 Ethernet, the web
-server with its WebSocket, and random numbers.
+On the chip: Wi-Fi station and access point, W5500 Ethernet, the web server with its
+WebSocket, and random numbers. The access point and the web server have run on a DevKitC;
+Ethernet and the Wi-Fi station are compiled, not run.
 
 Components: hardware given by the board (I2C, SPI, UART, pins, PWM, LED pulses, analog,
 counters, interrupts), declared in the board profile, one real example (SHT3x
@@ -131,13 +133,14 @@ French (see [the editor](web-editor/)).
 
 GRAFCET: charts are drawn in the editor, next to ladder programs
 ([project format](docs/project-format.md#grafcet)), compiled for the same engine, and
-watched in the page, with their active steps. Tested on a PC, **not tried on a board**.
+watched in the page, with their active steps. Tested on a PC; one first trial by hand
+on a DevKitC.
 
 Code boxes ([a language close to C](docs/code-boxes.md)): written in the editor with
 their pins in a table, tried on a bench in the browser, and called from ladder networks
 and GRAFCET steps. Their loops are bounded: past its limit, a loop stops the board in
-fault ([ADR-0014](docs/adr/0014-loops-while-running.md)). Tested on a PC, **not tried on
-a board**.
+fault ([ADR-0014](docs/adr/0014-loops-while-running.md)). Tested on a PC; one first trial
+by hand on a DevKitC, before the loops decided while running.
 
 Simulation: the program shown in the editor runs in the browser, without the board, with
 inputs to click. Compared with the engine in the tests.
@@ -295,7 +298,7 @@ python firmware/scripts/board_profile.py
 | Board | Status |
 |---|---|
 | Waveshare ESP32-S3-POE-ETH-8DI-8RO (8 inputs, 8 relays, PoE Ethernet) | builds with its drivers, not tried on the board |
-| ESP32-S3-DevKitC-1 | web API tried through its access point; inputs and outputs not wired |
+| ESP32-S3-DevKitC-1 | web page and API tried through its access point; inputs and outputs not wired |
 | Other ESP32 chips (ESP32, S2, C3, C6) | later |
 
 ## Roadmap
@@ -306,11 +309,12 @@ python firmware/scripts/board_profile.py
 3. Network, web API and connection allocation. Written; first trials on a DevKitC done,
    Ethernet and Wi-Fi station to be tried.
 4. Web ladder editor and live view. Written and tested on a PC: editor, transfer, run
-   and stop, live values, settings. To be tried on a board.
-5. GRAFCET: editor and live view. Written and tested on a PC. To be tried on a board.
-6. Code boxes and simulation in the browser. Written and tested on a PC. To be tried on
-   a board.
-7. Network protocols: OPC UA, Modbus, TCP text client.
+   and stop, live values, settings. First trial on a DevKitC done.
+5. GRAFCET: editor and live view. Written and tested on a PC. First trial done.
+6. Code boxes and simulation in the browser. Written and tested on a PC. First trial
+   done; loops decided while running to be tried.
+7. Network protocols: OPC UA, Modbus, TCP text client. OPC UA started: variables can be
+   opened to the network and exchanged with a service; no server yet.
 8. Other ESP32 chips and first release.
 
 ## Safety

@@ -4,8 +4,8 @@ PLC engine and drivers (PlatformIO project).
 
 ## Status
 
-- `lib/core/`: engine core, no Arduino code. Tested on a PC only:
-  `pio test -e native` passes (1243 tests with the drivers, services and components). It contains:
+- `lib/core/`: engine core, no Arduino code. Its tests run on a PC:
+  `pio test -e native` passes (1284 tests with the drivers, services and components). It contains:
   - types, CRC-32, block registry, program validation against
     [docs/program-format.md](../docs/program-format.md), memory image, virtual machine;
   - the nine standard blocks (TON, TOF, TP, CTU, CTD, R_TRIG, F_TRIG, SR, RS);
@@ -24,6 +24,8 @@ PLC engine and drivers (PlatformIO project).
   inputs, outputs on pins and TCA9554 expanders. Tested on a PC.
 - `lib/services/`: [runtime](../docs/runtime.md) logic, no Arduino code: program slots,
   retained variables, crash count, the loop of the station, the
+  [exchange of variables](../docs/runtime.md#variables-shared-with-a-network-service) with a
+  network service (not used by the firmware yet), the
   [network settings](../docs/network.md), the choice of the links, the
   [login](../docs/access.md) and the routes of the [web API](../docs/api.md). Tested on
   a PC.
@@ -41,15 +43,15 @@ PLC engine and drivers (PlatformIO project).
   component tasks (the published boards declare no component), the scan task, the
   supervisor, then the web: interfaces, server and web task, which prints the state, the
   addresses and the scan time.
-- Memory, measured by compilation only on ESP32-S3: about 180 KB of static internal RAM
-  out of 320 KB, of which the controller takes about 90 KB, and about 1.1 MB of flash.
+- Memory, measured by compilation only on ESP32-S3: about 185 KB of static internal RAM
+  out of 320 KB, of which the controller takes about 90 KB, and about 1.2 MB of flash.
   The web adds 64 KB of buffers at start-up, in external RAM when the board has it. What
   the radio and the server use while running has not been measured.
-- Tried on an ESP32-S3-DevKitC-1 only, with nothing wired, **before the web page
-  existed**: access point, password,
-  program upload, run and stop, live values, project, automatic start, reset by button.
-  With a small program and 150 status requests: scan of 0.4 ms at most, 10.03 ms at most
-  between two starts. Not tried: Ethernet, Wi-Fi station, real inputs and outputs,
+- Tried on an ESP32-S3-DevKitC-1 only, with nothing wired: access point, password,
+  program upload, run and stop, live values, project, automatic start, reset by button,
+  then the web page served by the board (first trials by hand). With a small program and
+  150 status requests: scan of 0.4 ms at most, 10.03 ms at most between two starts. Not
+  tried: loops decided while running, Ethernet, Wi-Fi station, real inputs and outputs,
   components, retained values, the Waveshare board. `pio run` compiles for the two board
   environments.
 
