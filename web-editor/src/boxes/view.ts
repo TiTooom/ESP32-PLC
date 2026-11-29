@@ -16,6 +16,8 @@ import { helpButton } from "../ui/help.ts";
 import { errorText } from "../ui/text.ts";
 import type { Language, TextKey } from "../ui/text.ts";
 import type { Bench } from "./bench.ts";
+import { closing, enter, format, pieces, shift } from "./code_text.ts";
+import type { Edit } from "./code_text.ts";
 
 const kTypes: VariableType[] = ["BOOL", "INT", "DINT", "REAL", "TIME"];
 const kKinds: [BoxKind, TextKey][] = [
@@ -130,15 +132,64 @@ function pins(say: Words, editor: Editor, box: CodeBox, index: number): HTMLElem
   );
 }
 
-// In the code, a Tab moves the text and not the focus.
-function indent(event: KeyboardEvent): void {
-  if (event.key !== "Tab" || event.shiftKey) return;
-  event.preventDefault();
-  const area = event.target as HTMLTextAreaElement;
-  const { selectionStart: from, selectionEnd: to } = area;
+// Changes the code as if typed, so that the browser can undo it.
+function put(area: HTMLTextAreaElement, edit: Edit): void {
+  const { from, to, text, start, end } = edit;
   // The limit of the field does not hold back what is put by a program.
-  if (area.value.length - (to - from) + 4 > kMaxCode) return;
-  area.setRangeText("    ", from, to, "end");
+  if (area.value.length - (to - from) + text.length > kMaxCode) return;
+  area.setSelectionRange(from, to);
+  const command = text === "" ? "delete" : "insertText";
+  if (area.value.slice(from, to) !== text) document.execCommand(command, false, text);
+  area.setSelectionRange(start, end);
+}
+
+// In the code, the keys indent it: a Tab moves the text and not the focus, which Escape
+// takes away.
+function indented(event: KeyboardEvent): void {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  const area = event.target as HTMLTextAreaElement;
+  const { value, selectionStart: from, selectionEnd: to } = area;
+  if (event.key === "Escape") return area.blur();
+  const edit =
+    event.key === "Tab"
+      ? shift(value, from, to, event.shiftKey)
+      : event.key === "Enter"
+        ? enter(value, from, to)
+        : event.key === "}"
+          ? closing(value, from, to)
+          : null;
+  if (edit === null) return;
+  event.preventDefault();
+  put(area, edit);
+}
+
+// Draws the numbers of the lines of the code shown, and its colours under what is typed.
+export function paintCode(root: Element): void {
+  const area = root.querySelector<HTMLTextAreaElement>("textarea.code");
+  if (area === null) return;
+  const held = area.closest(".code-area")!;
+  const parts = pieces(area.value).map(([colour, text]) =>
+    colour === "" ? text : h("span", { class: colour }, text),
+  );
+  // A line more than the text, so that its last one has its height.
+  held.querySelector(".highlight")!.replaceChildren(...parts, "\n ");
+  const gutter = held.querySelector<HTMLElement>(".gutter")!;
+  const wrong = gutter.dataset.wrong!.split(" ");
+  gutter.replaceChildren(
+    ...area.value.split("\n").map((_, i) => {
+      const line = String(i + 1);
+      return h("span", wrong.includes(line) ? { class: "wrong" } : {}, line);
+    }),
+  );
+}
+
+// Puts the cursor at a line and a column of the code, and shows it.
+export function leadTo(area: HTMLTextAreaElement, line: number, column: number): void {
+  const at = offsetOf(area.value, line, column);
+  area.focus();
+  area.setSelectionRange(at, at);
+  const numbers = area.closest(".code-area")!.querySelectorAll(".gutter span");
+  numbers[line - 1]?.scrollIntoView({ block: "nearest" });
 }
 
 // The place of a line and a column, from 1, in a text.
@@ -152,7 +203,6 @@ function code(say: Words, editor: Editor, box: CodeBox, screen: BoxScreen): HTML
   const errors = editor
     .errors()
     .filter((error) => error.box === box.name && error.line !== undefined);
-  const lines = box.code.split("\n").length;
   const said = (error: ProjectError) =>
     `${say("atLine", { line: error.line!, column: error.column! })} : ` +
     errorText(screen.language, error.code) +
@@ -160,26 +210,59 @@ function code(say: Words, editor: Editor, box: CodeBox, screen: BoxScreen): HTML
   return h(
     "div",
     {},
-    h("h3", {}, say("code"), " ", helpButton("code")),
-    h("textarea", {
-      class: "code",
-      "data-field": "code",
-      "aria-label": say("code"),
-      spellcheck: "false",
-      autocomplete: "off",
-      wrap: "off",
-      rows: Math.min(Math.max(lines + 2, 12), 40),
-      maxlength: String(kMaxCode),
-      value: box.code,
-      onkeydown: indent,
-      // Kept as the field is left: a Tab put in tells of no change.
-      onblur: (event: Event) => {
-        const typed = (event.target as HTMLTextAreaElement).value;
-        // A field that goes away with its box has nothing to keep.
-        if (editor.project.boxes?.[screen.index] !== box || typed === box.code) return;
-        editor.changeBox(screen.index, { code: typed });
-      },
-    }),
+    h(
+      "div",
+      { class: "code-head" },
+      h("h3", {}, say("code"), " ", helpButton("code")),
+      button(
+        "indent-code",
+        [say("indentCode")],
+        () => {
+          const typed = editor.project.boxes![screen.index]!.code;
+          const done = format(typed);
+          if (done !== typed && done.length <= kMaxCode) {
+            editor.changeBox(screen.index, { code: done });
+          }
+        },
+        { class: "command" },
+      ),
+    ),
+    h(
+      "div",
+      { class: "code-area" },
+      // Filled once on screen, from what the field then holds.
+      h("div", {
+        class: "gutter",
+        "aria-hidden": "true",
+        "data-wrong": errors.map((error) => error.line).join(" "),
+      }),
+      h(
+        "div",
+        { class: "layers" },
+        h("pre", { class: "highlight", "aria-hidden": "true" }),
+        h("textarea", {
+          class: "code",
+          "data-field": "code",
+          "aria-label": say("code"),
+          spellcheck: "false",
+          autocomplete: "off",
+          autocapitalize: "off",
+          wrap: "off",
+          maxlength: String(kMaxCode),
+          value: box.code,
+          onkeydown: indented,
+          oninput: (event: Event) =>
+            paintCode((event.target as Element).closest(".box-page")!),
+          // Kept as the field is left: a key may change the text without telling.
+          onblur: (event: Event) => {
+            const typed = (event.target as HTMLTextAreaElement).value;
+            // A field that goes away with its box has nothing to keep.
+            if (editor.project.boxes?.[screen.index] !== box || typed === box.code) return;
+            editor.changeBox(screen.index, { code: typed });
+          },
+        }),
+      ),
+    ),
     h(
       "ul",
       { class: "code-errors" },
@@ -193,9 +276,7 @@ function code(say: Words, editor: Editor, box: CodeBox, screen: BoxScreen): HTML
               type: "button",
               onclick: () => {
                 const area = document.querySelector<HTMLTextAreaElement>("textarea.code")!;
-                const at = offsetOf(area.value, error.line!, error.column!);
-                area.focus();
-                area.setSelectionRange(at, at);
+                leadTo(area, error.line!, error.column!);
               },
             },
             said(error),

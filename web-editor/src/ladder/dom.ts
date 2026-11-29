@@ -56,6 +56,7 @@ const kHandlers = [
   "ondblclick",
   "onchange",
   "onblur",
+  "oninput",
   "onkeydown",
   "onpointerdown",
   "onpointerup",

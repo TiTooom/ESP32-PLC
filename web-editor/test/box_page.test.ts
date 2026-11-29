@@ -226,13 +226,59 @@ describe("code boxes in a browser", { skip: missing }, () => {
     await tab.key("Tab");
     await tab.click(".box-page h3");
     assert.equal((await draft()).boxes[1].code, "    ");
-    const long = "//" + "x".repeat(3996);
+    const long = "//" + "x".repeat(3998); // as long as a code may be
     await write(long);
     await tab.click("textarea.code");
     await tab.key("Tab");
     await tab.click(".box-page h3");
     assert.equal((await draft()).boxes[1].code, long);
     assert.equal(await tab.read(`document.querySelector("textarea.code").value`), long);
+  });
+
+  test("the code is typed as in C, with its lines numbered and coloured", async () => {
+    const value = () => tab.read<string>(`document.querySelector("textarea.code").value`);
+    const shown = (query: string) =>
+      tab.read<string[]>(
+        `[...document.querySelectorAll("${query}")].map((part) => part.textContent)`,
+      );
+    await write("");
+    await tab.click("textarea.code");
+    await tab.type("if (true) {");
+    await tab.key("Enter");
+    await tab.type("int n;");
+    await tab.key("Enter");
+    await tab.type("n = oops;");
+    assert.equal(await value(), "if (true) {\n    int n;\n    n = oops;\n}");
+    // Shown while it is typed, before the field is left.
+    assert.deepEqual(await shown(".highlight .keyword"), ["if", "true"]);
+    assert.deepEqual(await shown(".highlight .type"), ["int"]);
+    assert.deepEqual(await shown(".gutter span"), ["1", "2", "3", "4"]);
+    // The coloured text lies under the typed one.
+    const [typed, coloured] = await tab.read<string[]>(
+      `["textarea.code", ".highlight"].map((query) => {
+        const part = document.querySelector(query);
+        const style = getComputedStyle(part);
+        const box = part.getBoundingClientRect();
+        return [box.x, box.y, style.font, style.padding, style.tabSize].join();
+      })`,
+    );
+    assert.equal(typed, coloured);
+    await tab.click(".box-page h3");
+    assert.equal((await draft()).boxes[1].code, "if (true) {\n    int n;\n    n = oops;\n}");
+    assert.deepEqual(await shown(".gutter span.wrong"), ["3"]);
+    await write("if (true) {\n  int n;\n        }");
+    await click("indent-code");
+    assert.equal(await value(), "if (true) {\n    int n;\n}");
+    assert.equal((await draft()).boxes[1].code, "if (true) {\n    int n;\n}");
+    // A brace closing goes back; Escape leaves the field.
+    await write("{");
+    await tab.click("textarea.code");
+    await tab.read(`document.activeElement.value = "{\\n    ";`);
+    await tab.key("}");
+    assert.equal(await value(), "{\n}");
+    await tab.key("Escape");
+    assert.equal(await tab.read(`document.activeElement.tagName`), "BODY");
+    assert.deepEqual(tab.complaints, []);
   });
 
   test("the block tool places the block its list shows", async () => {

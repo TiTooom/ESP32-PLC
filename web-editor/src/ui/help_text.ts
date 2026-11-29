@@ -320,6 +320,9 @@ const en: Record<Topic, HelpPage> = {
         ["500ms  2s  1m30s", "times"],
         ["// ...   /* ... */", "comments"],
       ],
+      "Enter keeps the indentation, one level more after a brace or a case. Tab and " +
+        "Shift+Tab move the selected lines; Escape leaves the field. “Indent the code” " +
+        "puts every line in its place.",
       "No while, no pointer, no array: a program always ends. A division by zero while " +
         "running stops the board in fault.",
     ],
@@ -689,6 +692,9 @@ const fr: Record<Topic, HelpPage> = {
         ["500ms  2s  1m30s", "des temps"],
         ["// ...   /* ... */", "commentaires"],
       ],
+      "Entrée garde l’indentation, un cran de plus après une accolade ou un case. Tab " +
+        "et Maj+Tab déplacent les lignes sélectionnées ; Échap sort du champ. « Indenter " +
+        "le code » remet chaque ligne à sa place.",
       "Pas de while, ni pointeur, ni tableau : un programme finit toujours. Une " +
         "division par zéro en marche met la carte en défaut.",
     ],

@@ -71,8 +71,11 @@ button beside the title adds one. The page of a box has:
 
 - its name, its kind (function, block with memory, action) and its removal;
 - its pins and memory values in a **table**;
-- its **code**, with what is wrong listed under it by line and column; a click leads
-  there. A Tab moves the text; leaving the field keeps what was typed;
+- its **code**, with numbered lines and colours, indented as in C: Enter keeps the
+  indentation, a closing brace goes back, Tab and Shift+Tab move the selected lines,
+  Escape leaves the field, and a button indents the whole code. What is wrong is listed
+  under it by line and column; a click leads there. Leaving the field keeps what was
+  typed;
 - its **test bench**: set the inputs, then one scan, run, pause or restart, and read the
   outputs and memory values. The box runs alone, in the simulator. A time is typed in
   milliseconds or as in the code (`1m5s`).
@@ -145,7 +148,8 @@ access of a variable, forcing, export and import of a file. Large programs get s
   the project, the selection and the way back, `draft.ts` keeps it, `online.ts` works the
   board, `watch.ts` reads the live values. On screen: `view.ts` (the whole), `draw.ts`,
   `popover.ts`, `variables.ts`, `fields.ts`, `icons.ts` and `dom.ts`.
-- `src/boxes/`: the page of a code box (`view.ts`) and its bench (`bench.ts`).
+- `src/boxes/`: the page of a code box (`view.ts`), what the keys do in its code
+  (`code_text.ts`) and its bench (`bench.ts`).
 - `src/api/`: the client of the [web API](../docs/api.md), which checks what it reads, and
   the channel of the live values.
 - `src/ui/`: the page, in English and French. `flow.ts` decides which screen is shown,

@@ -8,6 +8,10 @@
   --on-accent: #ffffff;
   --warn: #8a4b00;
   --live: #14803a;
+  --comment: #5c6b57;
+  --keyword: #8527a8;
+  --type: #0a5fa8;
+  --number: #8a4b00;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -20,6 +24,10 @@
     --on-accent: #0d1114;
     --warn: #f0b45c;
     --live: #57d36f;
+    --comment: #8fa888;
+    --keyword: #d79bf0;
+    --type: #6cb4f0;
+    --number: #f0c27a;
   }
 }
 
@@ -827,17 +835,111 @@ footer {
   font-size: 1rem;
 }
 
-textarea.code {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0.5rem;
+.code-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.box-page .code-head h3 {
+  margin: 0;
+}
+
+.editor .box-page .command {
+  padding: 0.15rem 0.75rem;
+  border-color: var(--accent);
+}
+
+/* The code: the numbers of its lines, then the typed text over its coloured copy, both at
+   the very same places. The field takes the size of the copy, and the frame scrolls. */
+.code-area {
+  display: flex;
+  max-height: 70vh;
+  margin-top: 0.4rem;
+  overflow: auto;
   border: 1px solid var(--line);
   border-radius: 0.25rem;
   background: var(--card);
-  color: inherit;
+}
+
+.code-area .gutter,
+.code-area .highlight,
+.editor .code-area textarea.code {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.5rem;
   font: 14px/1.5 ui-monospace, Consolas, monospace;
+  letter-spacing: normal;
   tab-size: 4;
-  resize: vertical;
+  white-space: pre;
+}
+
+.code-area .gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 3.5rem;
+  border-right: 1px solid var(--line);
+  background: var(--card);
+  text-align: right;
+  user-select: none;
+}
+
+.code-area .gutter span {
+  opacity: 0.5;
+}
+
+.code-area .gutter span.wrong {
+  color: var(--warn);
+  font-weight: bold;
+  opacity: 1;
+}
+
+.code-area .layers {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(max-content, 1fr);
+  min-height: 19rem;
+}
+
+.code-area .layers > * {
+  grid-area: 1 / 1;
+}
+
+.editor .code-area textarea.code {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+  resize: none;
+}
+
+.code-area textarea.code::selection {
+  background: rgb(80 140 220 / 35%);
+  color: transparent;
+}
+
+.highlight .comment {
+  color: var(--comment);
+}
+
+.highlight .keyword {
+  color: var(--keyword);
+}
+
+.highlight .type {
+  color: var(--type);
+}
+
+.highlight .number {
+  color: var(--number);
 }
 
 .code-errors {

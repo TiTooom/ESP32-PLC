@@ -4,7 +4,7 @@
 import type { Status } from "../api/client.ts";
 import type { Live } from "../api/live.ts";
 import { Bench } from "../boxes/bench.ts";
-import { boxPage, offsetOf, paintBench } from "../boxes/view.ts";
+import { boxPage, leadTo, paintBench, paintCode } from "../boxes/view.ts";
 import type { ChartTool } from "../grafcet/edit.ts";
 import type { ChartZone } from "../grafcet/layout.ts";
 import { chartPlace, chartSection, isChartTool, kChartKeys } from "../grafcet/view.ts";
@@ -130,6 +130,7 @@ export function createEditorView(
     boardPlace.hidden = page !== "board";
     drawnRoom = room();
     update(element.firstElementChild!, whole(say));
+    paintCode(element);
     for (const placed of element.querySelectorAll<HTMLElement>("[data-x]")) {
       placed.style.left = `${placed.dataset.x}px`;
       placed.style.top = `${placed.dataset.y}px`;
@@ -939,9 +940,7 @@ export function createEditorView(
       draw();
       const area = element.querySelector<HTMLTextAreaElement>("textarea.code");
       if (area !== null && error.line !== undefined) {
-        const at = offsetOf(area.value, error.line, error.column!);
-        area.focus();
-        area.setSelectionRange(at, at);
+        leadTo(area, error.line, error.column!);
       }
       return;
     }
