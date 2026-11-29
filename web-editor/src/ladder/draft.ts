@@ -20,7 +20,7 @@ export function newProject(board: string): Project {
     name: "Project",
     board,
     variables: [],
-    programs: [emptyProgram("Main")],
+    programs: [emptyProgram("Program1")],
   };
 }
 
@@ -28,6 +28,7 @@ export function newProject(board: string): Project {
 export interface Keeper {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem(key: string): void;
 }
 
 export interface Draft {
@@ -52,14 +53,20 @@ function setApart(keeper: Keeper, name: string, text: string): void {
 }
 
 // The program kept for a board, and the way to keep it. keeper: asked at each use, as a
-// browser may refuse even to give it.
-export function openDraft(keeper: () => Keeper, board: string): Draft {
-  const key = `plc.draft.${board}`;
+// browser may refuse even to give it. board: its profile; unit: the board itself.
+export function openDraft(keeper: () => Keeper, board: string, unit = ""): Draft {
+  const profile = `plc.draft.${board}`;
+  const key = unit === "" ? profile : `${profile}.${unit}`;
   let text: string | null = null;
   let warning: "unreadable" | "notKept" | null = null;
   let writable = true;
+  let former = false; // kept for the profile only, as programs first were
   try {
     text = keeper().getItem(key);
+    if (text === null && key !== profile) {
+      text = keeper().getItem(profile);
+      former = text !== null;
+    }
   } catch {
     // What may be there must not be written over.
     writable = false;
@@ -72,6 +79,15 @@ export function openDraft(keeper: () => Keeper, board: string): Draft {
       setApart(keeper(), `${key}.unreadable`, text!);
     } catch {
       writable = false;
+      warning = "notKept";
+    }
+  }
+  // It goes to the first board that asks for it.
+  if (former && !unreadable) {
+    try {
+      keeper().setItem(key, text!);
+      keeper().removeItem(profile);
+    } catch {
       warning = "notKept";
     }
   }
@@ -93,6 +109,25 @@ export function openDraft(keeper: () => Keeper, board: string): Draft {
 const distinct = (programs: Program[]) =>
   new Set(programs.map((program) => program.name.toLowerCase())).size === programs.length;
 
+// A value as the project of the editor of a board, or null: its form cannot be held, or
+// it was made for another board.
+export function acceptProject(
+  value: unknown,
+  board: string,
+): { project: Project | null; otherBoard: boolean } {
+  if (checkShape(value).length === 0) {
+    const project = value as Project;
+    if (project.board !== board) return { project: null, otherBoard: true };
+    // The editor tells programs apart by their names, and shows one at least.
+    if (distinct(project.programs)) {
+      const programs =
+        project.programs.length > 0 ? project.programs : [emptyProgram("Program1")];
+      return { project: { ...project, programs }, otherBoard: false };
+    }
+  }
+  return { project: null, otherBoard: false };
+}
+
 // text: what was kept, or null. unreadable: something was kept that cannot be used, for
 // this board.
 export function readDraft(
@@ -106,18 +141,8 @@ export function readDraft(
     } catch {
       value = null;
     }
-    const readable =
-      checkShape(value).length === 0 &&
-      (value as Project).board === board &&
-      // The editor tells programs apart by their names.
-      distinct((value as Project).programs);
-    if (readable) {
-      const project = value as Project;
-      // The editor shows one program at least.
-      const programs =
-        project.programs.length > 0 ? project.programs : [emptyProgram("Main")];
-      return { project: { ...project, programs }, unreadable: false };
-    }
+    const { project } = acceptProject(value, board);
+    if (project !== null) return { project, unreadable: false };
   }
   return { project: newProject(board), unreadable: text !== null };
 }

@@ -4,8 +4,11 @@ The source of a program: what the editor shows, saves and compiles into
 [the program format](program-format.md). It is a JSON text. The types are in
 `web-editor/src/model/project.ts`, the check in `project_check.ts`.
 
-The board keeps the project as it received it, 32768 bytes at most
-([API](api.md#routes)).
+The editor sends it to the board as compact JSON compressed with **gzip**, 32768 bytes at
+most, next to the program ([API](api.md#routes), [ADR-0011](adr/0011-editor-and-board.md)).
+The board keeps these bytes as it receives them. Reading them back, the editor accepts
+plain JSON too, gives up past 4 million bytes of text, and refuses a project made for
+another board profile.
 
 ## Example
 
@@ -111,6 +114,8 @@ A network is a tree of series and parallel elements: no other wiring can be writ
 | `parallel` | `branches` (two at least, none of them empty) | through any branch |
 
 Elements nest 32 levels at most; a project holds 4000 elements and coils at most.
+Characters at most: 1000 in a comment, 200 in the name of the project and of the board,
+100 in an operand, 47 in the type of a block and the name of a pin; 16 pins in a block.
 
 ### Outputs
 

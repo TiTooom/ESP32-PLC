@@ -50,4 +50,23 @@ private:
     LoadResult refusal_;
 };
 
+// A run asked for one program: given to the engine only if it holds that very one. Done
+// by the scan task, so that no load can come between the comparison and the request.
+class NamedRun final : public ScanJob {
+public:
+    explicit NamedRun(Controller& controller, uint32_t crc)
+        : controller_(controller), crc_(crc)
+    {
+    }
+
+    bool run(bool running) override;
+
+    bool asked() const { return asked_; }  // false: the program held is another, or none
+
+private:
+    Controller& controller_;
+    const uint32_t crc_;
+    bool asked_ = false;
+};
+
 }  // namespace plc

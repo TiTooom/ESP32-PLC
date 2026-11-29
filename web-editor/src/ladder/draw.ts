@@ -2,9 +2,11 @@
 import type { Block, Coil, Compare, Contact, Operand } from "../model/project.ts";
 import { svg } from "./dom.ts";
 import { pathText } from "./edit.ts";
-import type { Path } from "./edit.ts";
+import type { Node, Path } from "./edit.ts";
 import { kRow } from "./layout.ts";
 import type { Box, Drawing } from "./layout.ts";
+import { formatValue, powered } from "./watch.ts";
+import type { Reading } from "./watch.ts";
 import { kSpare } from "./zones.ts";
 import type { Zone } from "./zones.ts";
 
@@ -46,6 +48,34 @@ const label = (x: number, y: number, text: string, kind = "name") =>
 
 function frame(x: number, y: number, width: number, height: number, kind: string): SVGElement {
   return svg("rect", { x, y, width, height, class: kind, rx: 4 });
+}
+
+const pinText = (pin: string, operand: Operand) => cut(`${pin}: ${words(operand)}`, 20);
+
+// Shows the values of the board on a drawn box, or takes them away.
+export function paint(drawn: Element, node: Node, read: Reading | null): void {
+  drawn.classList.toggle("lit", read !== null && powered(node, read));
+  const shown = (operand: Operand) => {
+    const value = read?.(operand);
+    return typeof operand === "string" && value !== undefined ? formatValue(value) : null;
+  };
+  if (node.kind === "block") {
+    const texts = drawn.querySelectorAll("text.pin");
+    Object.entries(node.pins).forEach(([pin, operand], i) => {
+      const value = shown(operand);
+      const text = pinText(pin, operand) + (value === null ? "" : ` = ${value}`);
+      if (texts[i] !== undefined) texts[i]!.textContent = text;
+    });
+  } else if (node.kind === "compare") {
+    const left = read?.(node.left);
+    const right = read?.(node.right);
+    const text = drawn.querySelector("text.values");
+    if (text === null) return;
+    text.textContent =
+      left === undefined || right === undefined
+        ? ""
+        : `${formatValue(left)} ${node.op} ${formatValue(right)}`;
+  }
 }
 
 function symbol(box: Box, marks: Marks): SVGElement[] {
@@ -100,6 +130,7 @@ function symbol(box: Box, marks: Marks): SVGElement[] {
         ...leads(half),
         frame(middle - half, at - 15, 2 * half, 30, "symbol"),
         label(middle, at + 4, `${cut(words(left), 6)} ${op} ${cut(words(other), 6)}`),
+        label(middle, at + 27, "", "address values"), // filled by paint
       ];
     }
     default: {
@@ -112,7 +143,7 @@ function symbol(box: Box, marks: Marks): SVGElement[] {
         label(middle, at - 17, cut(block.name, 20)),
         label(middle, at + 4, cut(block.type, 20), "type"),
         ...pins.map(([pin, operand], i) =>
-          label(middle, at + 22 + 18 * i, cut(`${pin}: ${words(operand)}`, 20), "address"),
+          label(middle, at + 22 + 18 * i, pinText(pin, operand), "address pin"),
         ),
       ];
     }

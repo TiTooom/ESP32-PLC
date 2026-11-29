@@ -10,7 +10,7 @@
 namespace plc {
 namespace {
 
-enum class Body : uint8_t { kNone, kJson, kBinary };
+enum class Body : uint8_t { kNone, kJson, kBinary, kOptionalJson };  // the last: or nothing
 // kQuiet: needs a session but does not keep it alive.
 enum class Login : uint8_t { kOpen, kQuiet, kNeeded };
 
@@ -348,7 +348,7 @@ void Api::route(Context& context)
         {"/api/board", Method::kGet, Login::kNeeded, Body::kNone, &Api::board},
         {"/api/catalog", Method::kGet, Login::kNeeded, Body::kNone, &Api::catalog},
         {"/api/log", Method::kGet, Login::kNeeded, Body::kNone, &Api::log},
-        {"/api/run", Method::kPost, Login::kNeeded, Body::kNone, &Api::run},
+        {"/api/run", Method::kPost, Login::kNeeded, Body::kOptionalJson, &Api::run},
         {"/api/stop", Method::kPost, Login::kNeeded, Body::kNone, &Api::stop},
         {"/api/acknowledge", Method::kPost, Login::kNeeded, Body::kNone, &Api::acknowledge},
         {"/api/program", Method::kPut, Login::kNeeded, Body::kBinary, &Api::putProgram},
@@ -386,8 +386,10 @@ void Api::route(Context& context)
         }
     }
 
-    if (found->body != Body::kNone) {
-        const bool json = found->body == Body::kJson;
+    const bool given = found->body != Body::kNone &&
+                       (found->body != Body::kOptionalJson || request.size != 0);
+    if (given) {
+        const bool json = found->body != Body::kBinary;
         if (!isType(request.contentType,
                     json ? "application/json" : "application/octet-stream")) {
             context.fail(415, "content_type");
@@ -619,6 +621,7 @@ void Api::board(Context& context)
     json.beginObject();
     json.text("id", board.id);
     json.text("name", board.name);
+    json.text("unit", parts_.unit);
     json.boolean("verified", board.verifiedOnBoard);
     json.number("periodMs", parts_.periodMs);
     json.beginArray("inputs");
@@ -704,8 +707,24 @@ void Api::log(Context& context)
 
 void Api::run(Context& context)
 {
-    parts_.controller.requestRun();
-    context.accept(202);
+    if (context.request.size == 0) {
+        parts_.controller.requestRun();
+        context.accept(202);
+        return;
+    }
+    const FlatJson::Member* crc = context.body.find("crc");
+    if (context.body.count() != 1 || crc == nullptr || crc->type != JsonType::kNumber) {
+        context.fail(400, "bad_request");
+        return;
+    }
+    NamedRun job(parts_.controller, crc->number);
+    if (!parts_.mailbox.call(job)) {
+        context.fail(503, "busy");
+    } else if (!job.asked()) {
+        context.fail(409, "program_changed");
+    } else {
+        context.accept(202);
+    }
 }
 
 void Api::stop(Context& context)
@@ -731,6 +750,8 @@ void Api::putProgram(Context& context)
     switch (upload.result()) {
         case UploadResult::kDone:
             events_.add(context.now, EventKind::kProgram);
+            // The addresses watched were those of the former program.
+            closeLive();
             context.accept();
             return;
         case UploadResult::kNotStopped: context.fail(409, "running"); return;

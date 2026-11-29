@@ -14,7 +14,7 @@ import { compilerFound, runOnEngine } from "./engine.ts";
 
 const missing = (!compilerFound && "g++ not found") || (!browserPath && "no browser found");
 
-const kDraft = "plc.draft.pc_board";
+const kDraft = "plc.draft.pc_board.00000000000a";
 
 describe("ladder editor in a browser", { skip: missing }, () => {
   let board: Board;
@@ -96,8 +96,10 @@ describe("ladder editor in a browser", { skip: missing }, () => {
   test("shows the project on the left and the first section", async () => {
     assert.equal(await exists(page("variables")), true);
     assert.equal(await exists(page("board")), true);
-    assert.equal(await tab.read(`document.querySelectorAll("[data-section]").length`), 1);
+    assert.equal(await tab.read(`document.querySelectorAll("[data-program]").length`), 1);
     assert.equal(await tab.read(`document.querySelectorAll("[data-network]").length`), 1);
+    // Nothing between brackets when there is nothing to name.
+    assert.equal((await errors())[0]!.includes("()"), false);
     // No place is offered until a tool is chosen.
     assert.equal(await exists("[data-zone]"), false);
     assert.equal(await tab.read(`document.querySelector('${action("undo")}').disabled`), true);
@@ -121,7 +123,7 @@ describe("ladder editor in a browser", { skip: missing }, () => {
   });
 
   test("a tool shows where it may go; the name is typed on the element", async () => {
-    await tab.click(`[data-section="0"]`);
+    await tab.click(`[data-program="0"]`);
     await tab.click(tool("contact"));
     assert.equal(await exists(zone(0, "logic", "replace")), true);
     await tab.click(zone(0, "logic", "replace"));
@@ -296,7 +298,7 @@ describe("ladder editor in a browser", { skip: missing }, () => {
     await tab.click(page("board"));
     await tab.key("z", true);
     assert.deepEqual(await draft(), before);
-    await tab.click(`[data-section="0"]`);
+    await tab.click(`[data-program="0"]`);
   });
 
   test("keys choose the tools, and Escape gives them back", async () => {
@@ -338,13 +340,22 @@ describe("ladder editor in a browser", { skip: missing }, () => {
     assert.equal((await networks()).length, 2);
   });
 
-  test("sections are added, renamed and removed in the tree", async () => {
+  test("programs are added, renamed, moved and removed in the tree", async () => {
     await tab.click(action("add-program"));
     await fill(`[data-field="program-name"]`, "Lamps");
+    const names = async () => (await draft()).programs.map((p: any) => p.name);
+    assert.deepEqual(await names(), ["Program1", "Lamps"]);
+    assert.equal(await tab.read(`document.querySelector('${action("program-down")}').disabled`), true);
+    await tab.click(action("program-up"));
+    assert.deepEqual(await names(), ["Lamps", "Program1"]);
+    // The tree numbers them in the order they run.
     assert.deepEqual(
-      (await draft()).programs.map((p: any) => p.name),
-      ["Main", "Lamps"],
+      await tab.read(`[...document.querySelectorAll("[data-program] .rank")].map((r) => r.textContent)`),
+      ["1", "2"],
     );
+    assert.equal(await valueOf(`[data-field="program-name"]`), "Lamps");
+    await tab.click(action("program-down"));
+    assert.deepEqual(await names(), ["Program1", "Lamps"]);
     await tab.click(action("remove-program"));
     assert.equal((await draft()).programs.length, 1);
   });
@@ -358,13 +369,13 @@ describe("ladder editor in a browser", { skip: missing }, () => {
     assert.match(await tab.read(`document.querySelector(".refused").textContent`), /name/i);
     assert.equal(await valueOf(cell(1, "v-name")), "Stop");
     assert.deepEqual(await draft(), before);
-    await tab.click(`[data-section="0"]`);
+    await tab.click(`[data-program="0"]`);
   });
 
   test("the board has its own page", async () => {
     await tab.click(page("board"));
     await tab.until(`document.body.innerText.includes("factory password")`);
-    await tab.click(`[data-section="0"]`);
+    await tab.click(`[data-program="0"]`);
   });
 
   test("keeps the program when the language changes and when loaded again", async () => {

@@ -7,7 +7,11 @@
 //   <ms passed> <GET|POST|PUT> <path> <host> <origin> <content type> <authorization> <body>
 // One answer per request:
 //   <status> <0 for JSON, 1 for binary> <body>
-// Requests come by the access point.
+// Requests come by the access point. Besides HTTP, as methods:
+//   LIVE   opens the live channel with the message in the body: 200, or 403
+//   FRAME  the next live frame: 200, 204 without one, 410 once the channel is closed
+//   UNLIVE closes the live channel
+//   SET    sets the input whose number is the path to the body, "0" or "1"
 #include <plc/api.h>
 #include <plc/runner.h>
 #include <plc/standard_blocks.h>
@@ -86,7 +90,7 @@ struct Station {
     plc::ProgramUpload upload{controller, programs};
     plc::Runner runner{controller, programs, retain, guard, clock, &mailbox, &live};
     plc::Api api{{controller, auth, account, relay, mailbox, upload, links, live, clock,
-                  pause, board, blocks, nullptr, kPeriodMs}};
+                  pause, board, blocks, nullptr, kPeriodMs, "00000000000a"}};
     plc::LinkInputs inputs;
 
     explicit Station(const std::string& mode)
@@ -180,6 +184,33 @@ int main(int argc, char** argv)
         request.body = bytes.empty() ? nullptr : reinterpret_cast<uint8_t*>(&bytes[0]);
         request.size = bytes.size();
         request.peer = {plc::Origin::kHotspot, 7};
+
+        if (method == "SET") {
+            const size_t input = static_cast<size_t>(std::stoul(path));
+            if (input >= sizeof(station.io.inputs.bits)) return 2;
+            station.io.inputs.bits[input] = bytes == "1" ? 1 : 0;
+            std::cout << "200 0 -" << std::endl;
+            continue;
+        }
+        if (method == "LIVE") {
+            const bool opened = station.api.openLive(request);
+            std::cout << (opened ? 200 : 403) << " 0 -" << std::endl;
+            continue;
+        }
+        if (method == "FRAME") {
+            size_t size = 0;
+            const plc::LiveState state = station.api.liveFrame(reply, sizeof(reply), size);
+            const int status = state == plc::LiveState::kFrame    ? 200
+                               : state == plc::LiveState::kClosed ? 410
+                                                                  : 204;
+            std::cout << status << " 0 " << hex(reply, status == 200 ? size : 0) << std::endl;
+            continue;
+        }
+        if (method == "UNLIVE") {
+            station.api.closeLive();
+            std::cout << "200 0 -" << std::endl;
+            continue;
+        }
 
         const plc::Response response = station.api.handle(request, reply, sizeof(reply));
         std::cout << response.status << ' ' << (response.binary ? 1 : 0) << ' '

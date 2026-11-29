@@ -140,6 +140,8 @@ public:
     Fault lastFault() const { return lastFault_; }
     const Memory& memory() const { return memory_; }
     bool hasProgram() const { return programs_[active_].valid(); }
+    // The check of the binary of the current program; 0 without one. Same task as scan.
+    uint32_t programCrc() const { return hasProgram() ? programs_[active_].crc() : 0; }
     // Worst-case duration of one run of the current program; 0 without a program.
     uint32_t worstCaseUs() const { return worstCaseUs(programs_[active_]); }
 

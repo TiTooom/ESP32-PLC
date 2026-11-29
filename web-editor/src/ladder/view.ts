@@ -1,15 +1,17 @@
 // The ladder editor on screen: the project on the left, the page chosen there in the
 // middle, the errors below. A tool is chosen, then a place of a drawing, and the names are
 // typed on the element. Every text goes in as text.
+import type { Status } from "../api/client.ts";
+import type { Live } from "../api/live.ts";
 import type { ProjectError } from "../model/project_check.ts";
 import { errorText, text } from "../ui/text.ts";
 import type { Language, TextKey } from "../ui/text.ts";
 import { h, update } from "./dom.ts";
 import type { Child } from "./dom.ts";
-import { drawNetwork, kMargin } from "./draw.ts";
+import { drawNetwork, kMargin, paint } from "./draw.ts";
 import type { Marks, Offer } from "./draw.ts";
-import { pathText } from "./edit.ts";
-import type { Path } from "./edit.ts";
+import { nodeAt, pathText } from "./edit.ts";
+import type { Node, Path } from "./edit.ts";
 import { isOutputTool } from "./editor.ts";
 import type { Editor, Tool } from "./editor.ts";
 import { field, select } from "./fields.ts";
@@ -17,8 +19,11 @@ import type { Words } from "./fields.ts";
 import { icon } from "./icons.ts";
 import type { Icon } from "./icons.ts";
 import { layout } from "./layout.ts";
+import type { Online } from "./online.ts";
 import { popover } from "./popover.ts";
 import { variables } from "./variables.ts";
+import { reading, watched } from "./watch.ts";
+import type { Watched } from "./watch.ts";
 import { zonesOf } from "./zones.ts";
 import type { Zone } from "./zones.ts";
 
@@ -37,13 +42,14 @@ const kTools: ([Tool, TextKey, string] | null)[] = [
   ["reset", "toolReset", "r"],
 ];
 
-type Page = "section" | "variables" | "board";
+type Page = "program" | "variables" | "board";
 
 export interface EditorView {
   element: HTMLElement;
   draw(language: Language): void;
-  // card: about the board, shown on its page. state: of the board, in a word.
-  show(card: HTMLElement, state: string, alert: boolean): void;
+  // card: about the board, shown on its page. status: the latest, null without an answer.
+  show(card: HTMLElement, status: Status | null): void;
+  leave(): void; // when the screen of the board is left: nothing stays pending
   close(): void; // once the view is dropped
 }
 
@@ -51,20 +57,37 @@ export interface EditorView {
 const within = (path: string, place: string) =>
   path === place || path.startsWith(`${place}.`) || path.startsWith(`${place}[`);
 
-// warning: what to say about the keeping of the program, if anything.
-export function createEditorView(editor: Editor, warning: () => TextKey | null): EditorView {
+// What the page of the board shows under its card.
+export interface BoardExtra {
+  element: HTMLElement;
+  shown(): void; // each time the page is seen, to read what it needs
+}
+
+// warning: what to say about the keeping of the program, if anything. connect: gives what
+// works the board, told how to say that something changed. listen: gives the channel of
+// the live values, told where to bring them.
+export function createEditorView(
+  editor: Editor,
+  warning: () => TextKey | null,
+  connect: (changed: () => void) => Online,
+  listen: (told: (values: number[] | null) => void) => Live,
+  extra: BoardExtra,
+): EditorView {
   // What is drawn here, and the card of the board, which others fill.
   const boardPlace = h("div", { class: "board-page", hidden: true });
   const element = h("div", { class: "editor" }, h("div"), boardPlace);
   let language: Language = "en";
-  let board = { state: "", alert: false };
-  let page: Page = "section";
+  let seen = ""; // the latest status, to draw only what changed
+  let page: Page = "program";
   let tool: Tool | null = null;
   let blockType = editor.context.blocks[0]?.type ?? "";
   let rung: number | null = null; // whose buttons show
   let editing: string | null = null; // the place whose names are being typed
   let focusDue = false; // that of a form just opened
   let dragged: { network: number; path: Path } | null = null;
+  let asked: Watched | null = null; // what the live view asks for
+  let values: number[] | null = null; // its latest answer
+  let drawnState = "off"; // of the live view, as the bar shows it
 
   const draw = () => {
     const say: Words = (key, values) => text(language, key, values);
@@ -86,7 +109,57 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
       first.focus();
       first.select();
     }
+    follow();
+    showValues();
   };
+
+  // Values are asked for only while the drawing shows the very program of the board.
+  function follow(): void {
+    const wanted =
+      page === "program" &&
+      element.isConnected &&
+      !document.hidden &&
+      online.sync === "same";
+    asked = wanted
+      ? watched(editor.project.programs[editor.program]!, editor.places())
+      : null;
+    live.watch(asked?.addresses ?? []);
+  }
+
+  // Puts the latest values on the boxes drawn, or takes them away.
+  function showValues(): void {
+    const read =
+      values !== null && asked !== null && values.length === asked.operands.length
+        ? reading(editor.project.variables, asked.operands, values)
+        : null;
+    const networks = editor.project.programs[editor.program]!.networks;
+    for (const rung of element.querySelectorAll<HTMLElement>("[data-network]")) {
+      const network = networks[Number(rung.dataset.network)];
+      if (network === undefined) continue;
+      const nodes = new Map<string, Node>();
+      for (const { path } of layout(network).boxes) {
+        nodes.set(pathText(path), nodeAt(network, path)!);
+      }
+      for (const box of rung.querySelectorAll<SVGElement>("g.box")) {
+        const node = nodes.get(box.dataset.path!);
+        if (node !== undefined) paint(box, node, read);
+      }
+    }
+  }
+
+  function told(next: number[] | null): void {
+    // A view that is not on screen needs no value.
+    if (next !== null && !element.isConnected) return live.watch([]);
+    values = next;
+    if (live.state !== drawnState) {
+      drawnState = live.state;
+      queueMicrotask(draw);
+    } else {
+      showValues();
+    }
+  }
+  const live = listen(told);
+  const online = connect(draw);
   editor.listen(draw);
 
   // The selected place, as one text. None for several items.
@@ -159,8 +232,65 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
       icon(name),
     );
 
+  // The buttons that work the board.
+  function commands(say: Words): HTMLElement[] {
+    const command = (name: "load" | "transfer" | "run" | "stop" | "acknowledge", key: TextKey) =>
+      iconButton(
+        name,
+        say(key),
+        name,
+        () => {
+          if (name === "stop") void online.stop();
+          else if (name === "acknowledge") void online.acknowledge();
+          else online.ask(name);
+        },
+        online.can(name),
+      );
+    return [
+      command("load", "actionLoad"),
+      command("transfer", "actionTransfer"),
+      command("run", "actionRun"),
+      command("stop", "actionStop"),
+      ...(online.status?.state === "FAULT" ? [command("acknowledge", "actionAcknowledge")] : []),
+    ];
+  }
+
+  // What is asked to be confirmed, with what it will do.
+  function confirmation(say: Words): HTMLElement | null {
+    const { pending, status, board } = online;
+    if (pending === null) return null;
+    const named = { board: board.name, unit: board.unit };
+    const words =
+      pending === "transfer"
+        ? [
+            say("confirmTransfer", named),
+            status?.state === "STOP" ? "" : say("confirmStops"),
+          ]
+        : pending === "run"
+          ? [say("confirmRun", named), online.sync === "same" ? "" : say("confirmDiffers")]
+          : [say("confirmLoad", named)];
+    return h(
+      "div",
+      { class: "confirm", role: "alertdialog", "data-key": pending },
+      h("span", {}, words.filter((part) => part !== "").join(" ")),
+      h(
+        "button",
+        { type: "button", "data-action": "confirm", onclick: () => void online.confirm() },
+        say(pending === "transfer" ? "actionTransfer" : pending === "run" ? "actionRun" : "actionLoad"),
+      ),
+      h(
+        "button",
+        { type: "button", "data-action": "cancel", onclick: () => online.cancel() },
+        say("cancel"),
+      ),
+    );
+  }
+
   function top(say: Words, errors: ProjectError[]): HTMLElement {
     const kept = warning();
+    const { status, notice, sync } = online;
+    const state = status === null ? say("noAnswer") : say(status.state);
+    const bad = status === null || status.state === "FAULT";
     return h(
       "div",
       { class: "top" },
@@ -178,6 +308,9 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
         () => act(() => editor.redo()),
         editor.canRedo,
       ),
+      h("span", { class: "gap" }),
+      ...commands(say),
+      h("span", { class: "gap" }),
       h(
         "span",
         { class: errors.length === 0 ? "count" : "count warning" },
@@ -189,8 +322,34 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
         editor.refused === null ? "" : errorText(language, editor.refused),
       ),
       h("span", { class: "draft warning" }, kept === null ? "" : say(kept)),
-      h("span", { class: "local" }, say("draftOnly")),
-      h("span", { class: board.alert ? "state warning" : "state", role: "status" }, board.state),
+      h(
+        "span",
+        { class: notice?.bad ? "outcome warning" : "outcome", role: "status" },
+        online.busy
+          ? say("working")
+          : notice === null
+            ? ""
+            : say(notice.key) + (notice.detail === undefined ? "" : ` (${notice.detail})`),
+      ),
+      live.state === "lost"
+        ? h(
+            "button",
+            { type: "button", class: "live", "data-action": "live", onclick: () => live.resume() },
+            say("liveResume"),
+          )
+        : h(
+            "span",
+            { class: live.state === "on" ? "live live-on" : "live" },
+            live.state !== "on" ? "" : say(asked?.truncated ? "liveSome" : "liveOn"),
+          ),
+      h(
+        "span",
+        { class: sync === "same" ? "sync" : "sync warning" },
+        sync === null
+          ? ""
+          : say(sync === "same" ? "syncSame" : sync === "none" ? "syncNone" : "syncDiffers"),
+      ),
+      h("span", { class: bad ? "state warning" : "state", role: "status" }, state),
     );
   }
 
@@ -201,38 +360,66 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
       tool = null;
       editing = null;
       draw();
+      if (wanted === "board") extra.shown();
     };
-    const section = (name: string, i: number) => {
-      const shown = page === "section" && i === program;
+    // A program, with its rank in the order they run. The one shown can be renamed,
+    // moved and removed.
+    const listed = (name: string, i: number) => {
+      const shown = page === "program" && i === program;
       const faulty = errors.some((error) => error.program === name);
+      const rank = h("span", { class: "rank" }, String(i + 1));
+      if (!shown) {
+        return h(
+          "li",
+          { "data-program": i, class: faulty ? "faulty" : "" },
+          rank,
+          h(
+            "button",
+            {
+              type: "button",
+              onclick: () => {
+                rung = null;
+                editor.selectProgram(i);
+                go("program");
+              },
+            },
+            name,
+          ),
+        );
+      }
+      const last = project.programs.length - 1;
       return h(
         "li",
-        { "data-section": i, class: faulty ? "faulty" : "" },
-        ...(shown
-          ? [
-              field("program-name", name, say("sectionName"), (typed) =>
-                editor.renameProgram(typed.trim()),
-              ),
-              project.programs.length > 1
-                ? iconButton("close", say("removeSection"), "remove-program", () =>
-                    editor.removeProgram(),
-                  )
-                : null,
-            ]
-          : [
-              h(
-                "button",
-                {
-                  type: "button",
-                  onclick: () => {
-                    rung = null;
-                    editor.selectProgram(i);
-                    go("section");
-                  },
-                },
-                name,
-              ),
-            ]),
+        { "data-program": i, class: faulty ? "shown faulty" : "shown" },
+        rank,
+        field("program-name", name, say("programName"), (typed) =>
+          editor.renameProgram(typed.trim()),
+        ),
+        h(
+          "div",
+          { class: "moves" },
+          iconButton(
+            "up",
+            say("runEarlier"),
+            "program-up",
+            () => act(() => editor.moveProgram(-1)),
+            i > 0,
+          ),
+          iconButton(
+            "down",
+            say("runLater"),
+            "program-down",
+            () => act(() => editor.moveProgram(1)),
+            i < last,
+          ),
+          iconButton(
+            "close",
+            say("removeProgram"),
+            "remove-program",
+            () => editor.removeProgram(),
+            last > 0,
+          ),
+        ),
       );
     };
     const entry = (wanted: Page, label: string) =>
@@ -253,14 +440,15 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
       h(
         "div",
         { class: "head" },
-        h("span", {}, say("sections")),
-        iconButton("add", say("addSection"), "add-program", () => {
-          page = "section";
+        h("span", { title: say("runOrder") }, say("programs")),
+        iconButton("add", say("addProgram"), "add-program", () => {
+          page = "program";
           rung = null;
           editor.addProgram();
         }),
       ),
-      h("ul", {}, ...project.programs.map((found, i) => section(found.name, i))),
+      h("ul", {}, ...project.programs.map((found, i) => listed(found.name, i))),
+      h("p", { class: "order" }, say("runOrder")),
       entry("variables", `${say("variables")} (${project.variables.length})`),
       entry("board", say("boardPage")),
     );
@@ -436,7 +624,7 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
             network.comment ?? "",
             say("comment"),
             (comment) => editor.commentNetwork(i, comment),
-            { placeholder: say("comment"), class: "comment" },
+            { placeholder: say("comment"), class: "comment", maxlength: "1000" },
           ),
           h(
             "div",
@@ -498,7 +686,7 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
       draw();
       return;
     }
-    page = "section";
+    page = "program";
     rung = null;
     editor.selectProgram(program);
     const network = editor.project.programs[program]!.networks[error.network]!;
@@ -529,7 +717,7 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
               "button",
               { type: "button", onclick: () => show(error) },
               `${where(error)} : ${errorText(language, error.code)}` +
-                (error.detail === undefined ? "" : ` (${error.detail})`),
+                (error.detail ? ` (${error.detail})` : ""),
             ),
           ),
         ),
@@ -540,7 +728,7 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
   function whole(say: Words): HTMLElement {
     const errors = editor.errors();
     const main: Child[] =
-      page === "section"
+      page === "program"
         ? section(say, errors)
         : page === "variables"
           ? [variables(say, editor)]
@@ -548,7 +736,7 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
     return h(
       "div",
       {},
-      top(say, errors),
+      h("div", { class: "head-bars" }, top(say, errors), confirmation(say)),
       tree(say, errors),
       h("main", { class: "work", "data-key": page, hidden: page === "board" }, ...main),
       errorList(say, errors),
@@ -576,7 +764,7 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
       if (letter === "z" && !event.shiftKey) act(() => editor.undo());
       else if (letter === "y" || letter === "z") act(() => editor.redo());
       else return;
-    } else if (page !== "section" || event.altKey || event.repeat) {
+    } else if (page !== "program" || event.altKey || event.repeat) {
       return;
     } else if (event.key === "Delete") {
       act(() => editor.remove());
@@ -591,6 +779,7 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
   const release = () => queueMicrotask(() => (dragged = null));
   document.addEventListener("keydown", keys);
   document.addEventListener("pointerup", release);
+  document.addEventListener("visibilitychange", follow);
 
   return {
     element,
@@ -598,15 +787,26 @@ export function createEditorView(editor: Editor, warning: () => TextKey | null):
       language = wanted;
       draw();
     },
-    show(card, state, alert) {
-      if (boardPlace.firstChild !== card) boardPlace.replaceChildren(card);
-      if (board.state === state && board.alert === alert) return;
-      board = { state, alert };
+    leave() {
+      editing = null;
+      tool = null;
+      live.watch([]);
+      online.cancel();
+    },
+    show(card, status) {
+      if (boardPlace.firstChild !== card) boardPlace.replaceChildren(card, extra.element);
+      if (page === "board") extra.shown();
+      online.see(status);
+      const now = JSON.stringify([online.status?.state, online.status?.program]);
+      if (seen === now) return follow();
+      seen = now;
       draw();
     },
     close() {
       document.removeEventListener("keydown", keys);
       document.removeEventListener("pointerup", release);
+      document.removeEventListener("visibilitychange", follow);
+      live.watch([]);
     },
   };
 }

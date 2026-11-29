@@ -146,9 +146,8 @@ function home(
     write(unverified, board.verified ? "" : say("notVerified"));
     leave.disabled = busy;
     const editor = editorOf(board, screen.catalog);
-    const word = screen.stale ? say("noAnswer") : status === null ? "" : say(status.state);
-    editor.show(card, word, screen.stale || status?.state === "FAULT");
     if (place.firstChild !== editor.element) place.replaceChildren(editor.element);
+    editor.show(card, screen.stale ? null : status);
   };
 }
 

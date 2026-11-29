@@ -4,7 +4,7 @@
 // says why. Anything else is kept, finished or not: errors() lists what is left.
 import type { BlockType } from "../compiler/catalog.ts";
 import { compile } from "../compiler/compile.ts";
-import type { BoardPoints } from "../compiler/compile.ts";
+import type { BoardPoints, CompileResult } from "../compiler/compile.ts";
 import { isName, parseAddress } from "../model/project.ts";
 import type {
   Block,
@@ -72,7 +72,7 @@ export class Editor {
   private future: State[] = [];
   private readonly saved: (project: Project) => void;
   private readonly listeners: (() => void)[] = [];
-  private compiled: { project: Project; errors: ProjectError[] } | null = null;
+  private compiled: { project: Project; result: CompileResult } | null = null;
 
   // saved: told of every new project, to keep it.
   constructor(project: Project, context: Context, saved: (project: Project) => void) {
@@ -103,11 +103,30 @@ export class Editor {
 
   // What keeps the project from running on the board.
   errors(): ProjectError[] {
+    return this.compile().errors;
+  }
+
+  // The program that the board would run, or null with any error.
+  binary(): Uint8Array | null {
+    return this.compile().binary;
+  }
+
+  // Where each variable lives on the board, by its name.
+  places(): CompileResult["places"] {
+    return this.compile().places;
+  }
+
+  // Replaces the whole project, as read from the board. It can be taken back.
+  load(project: Project): void {
+    this.commit({ project, program: 0, selection: null });
+  }
+
+  private compile(): CompileResult {
     if (this.compiled?.project !== this.project) {
-      const { errors } = compile(this.project, this.context);
-      this.compiled = { project: this.project, errors };
+      const result = compile(this.project, this.context);
+      this.compiled = { project: this.project, result };
     }
-    return this.compiled.errors;
+    return this.compiled.result;
   }
 
   listen(listener: () => void): void {
@@ -284,6 +303,19 @@ export class Editor {
       program: Math.min(this.program, programs.length - 1),
       selection: null,
     });
+  }
+
+  // The program shown changes places with its neighbour: programs run in their order.
+  // delta: -1 earlier, 1 later.
+  moveProgram(delta: -1 | 1): void {
+    const programs = [...this.project.programs];
+    const other = this.program + delta;
+    const moved = programs[this.program]!;
+    const passed = programs[other];
+    if (passed === undefined) return;
+    programs[other] = moved;
+    programs[this.program] = passed;
+    this.commit({ project: { ...this.project, programs }, program: other });
   }
 
   renameProgram(name: string): void {

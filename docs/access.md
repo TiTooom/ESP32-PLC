@@ -55,13 +55,10 @@ The program being written in the editor is kept by the browser (`localStorage`).
 stays after a logout, and whoever uses that browser can read it there. Two tabs of the
 editor write over one another: the last change wins.
 
-It is kept for the **address** of the page and the identifier of the **board profile**,
-not for one board:
-
-- reached at another address (access point, then plant network), a board shows another
-  program, or an empty one;
-- two boards of the same profile reached at the same address, as through their access
-  points, show the same program.
+It is kept for the **address** of the page and for **one board** (its profile and its
+`unit` number): reached at another address (access point, then plant network), a board
+shows another program, or an empty one. Reading the project from the board gives the one
+it keeps.
 
 ## Wrong passwords
 

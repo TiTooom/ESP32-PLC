@@ -50,7 +50,7 @@ function lost(error: string): Screen {
   return { name: "unreachable", cause: error === "badAnswer" ? "badAnswer" : "unreachable" };
 }
 
-const kPasswordNotices = {
+export const kPasswordNotices = {
   short: "passwordShort",
   long: "passwordLong",
   characters: "passwordCharacters",
@@ -102,6 +102,17 @@ export class Flow {
           : noticeOf(result.error);
       this.show({ name: "login", notice });
     });
+  }
+
+  // What was asked before now is dropped: the board has been worked since.
+  invalidate(): void {
+    this.turn++;
+  }
+
+  // The board has ended the session, after a change asked by the page.
+  ended(why: TextKey): void {
+    this.turn++;
+    this.show(form("login", why));
   }
 
   logout(): Promise<void> {

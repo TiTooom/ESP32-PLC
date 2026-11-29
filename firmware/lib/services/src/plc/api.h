@@ -68,6 +68,9 @@ struct ApiParts {
     const BlockRegistry& blocks;
     const ComponentHost* components;  // null without any
     uint32_t periodMs;
+    // Tells this board from every other one, such as its hardware address. Must outlive
+    // the API.
+    const char* unit = "";
 };
 
 // Everything that serves the web runs in one task, which owns the account, the sessions,

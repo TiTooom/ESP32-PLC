@@ -7,6 +7,7 @@
   --accent: #0a5fa8;
   --on-accent: #ffffff;
   --warn: #8a4b00;
+  --live: #14803a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -18,6 +19,7 @@
     --accent: #6cb4f0;
     --on-accent: #0d1114;
     --warn: #f0b45c;
+    --live: #57d36f;
   }
 }
 
@@ -198,8 +200,31 @@ footer {
   font: bold 9px system-ui, sans-serif;
 }
 
-.top {
+.head-bars {
   grid-area: top;
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--warn);
+  background: var(--card);
+  color: var(--warn);
+}
+
+.editor .confirm button {
+  padding: 0.25rem 1rem;
+  border-color: var(--accent);
+}
+
+.top .gap {
+  width: 0.5rem;
+}
+
+.top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -210,9 +235,8 @@ footer {
   font-size: 0.875rem;
 }
 
-.top .local {
+.top .sync {
   margin-left: auto;
-  opacity: 0.7;
 }
 
 .top .state {
@@ -222,7 +246,7 @@ footer {
   font-weight: bold;
 }
 
-.top span:empty {
+.top span:empty:not(.gap, .sync) {
   display: none;
 }
 
@@ -244,14 +268,34 @@ footer {
 }
 
 .tree ul {
-  margin: 0 0 0.5rem;
-  padding: 0 0 0 0.5rem;
+  margin: 0 0 0.25rem;
+  padding: 0;
   list-style: none;
 }
 
 .tree li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+}
+
+.tree .rank {
+  min-width: 1.4rem;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.tree .moves {
+  order: 1; /* under the line, after the mark of an error */
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.tree .order {
+  margin: 0 0 0.75rem;
+  font-size: 0.75rem;
+  opacity: 0.7;
 }
 
 .editor .tree li > input {
@@ -274,6 +318,53 @@ footer {
 .board-page {
   grid-area: work;
   min-width: 0;
+}
+
+.board-page .card,
+.settings section {
+  margin: 1rem auto;
+}
+
+.settings label {
+  margin-bottom: 0.6rem;
+}
+
+.editor .settings input:not([type="checkbox"]),
+.editor .settings select {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.settings .line input {
+  margin-right: 0.5rem;
+}
+
+.settings fieldset {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.settings .hint {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.settings .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.editor .card button,
+.editor .settings button {
+  padding: 0.3rem 1rem;
+  border-color: var(--accent);
+}
+
+.settings .said {
+  text-align: center;
 }
 
 .palette {
@@ -447,6 +538,23 @@ footer {
   stroke: var(--warn);
   stroke-width: 2;
   stroke-dasharray: 4 3;
+}
+
+/* What lets the power through, as read from the board. */
+.sheet .box.lit line,
+.sheet .box.lit path,
+.sheet .box.lit rect.symbol {
+  stroke: var(--live);
+  stroke-width: 3;
+}
+
+.sheet .box.lit .hit {
+  fill: var(--live);
+  fill-opacity: 0.18;
+}
+
+.top .live-on {
+  color: var(--live);
 }
 
 .sheet .group {

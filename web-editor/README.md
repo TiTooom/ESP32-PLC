@@ -1,13 +1,17 @@
 # web-editor
 
-Web interface served by the ESP32: ladder editor (GRAFCET later). **Being written: a
-program can be drawn and checked, not yet sent to the board.** Tried in a browser on a
-PC, not yet served by a board.
+Web interface served by the ESP32: ladder editor (GRAFCET later), transfer, run and
+stop, live values, and the settings of the board. Tried in a browser on a PC with the web
+API of the firmware behind, **not yet served by a board**.
 
 ## The editor
 
-The project is listed on the left: its sections (programs), its variables and the board.
-The chosen one fills the middle; what is wrong is listed below and marked on the drawing.
+The project is listed on the left: its programs, its variables and the board. The chosen
+one fills the middle; what is wrong is listed below and marked on the drawing.
+
+A project holds as many programs as wanted, each doing its own job; none is a main one.
+All run at each scan, **from the first to the last**, and the last write of a variable
+wins. The program shown in the list can be renamed, moved earlier or later, and removed.
 
 1. Choose a tool in the bar, or by its key: contact (C), normally closed contact (X),
    comparison (K), block (F), coil (B), negated coil (N), set (S), reset (R).
@@ -21,13 +25,34 @@ removes the selection (shift and click selects several elements of a line), Esca
 up, Ctrl+Z and Ctrl+Y undo and redo. The number of a rung shows its buttons: move,
 delete. The wires are drawn by the editor: no wiring that means nothing can be made.
 
-The program is kept **in the browser**: clearing the data of the browser loses it. It
-belongs to an address and a board profile, not to one board ([access](../docs/access.md)).
 A parallel added on an empty place takes it: a wire is never put beside an element.
 
-Not yet: sending, running and reading back the program, the live view, moving an element by dragging it,
-components of a board, STRING, the outside access of a variable. Large programs get slow:
-about 0.3 s for each action with 500 networks on a PC. Tablets have not been tried.
+The program being written is kept **in the browser** ([access](../docs/access.md)):
+clearing the data of the browser loses what was not transferred.
+
+## The board
+
+The top bar works the board ([ADR-0011](../docs/adr/0011-editor-and-board.md)):
+
+- **Transfer** sends the program, then its source. A running board is stopped first and
+  left stopped.
+- **Run** and **Stop**; **Acknowledge** appears on a fault. Everything but Stop asks for a
+  confirmation that names the board, and is refused if the board has changed since. Stop
+  leaves at once, whatever the page is doing.
+- **Read from the board** replaces the program shown by the one the board keeps; Undo
+  gives the former one back.
+- "Same as the board" or "Differs from the board" compares what would be sent with what
+  runs. Only on the same program are the **live values** shown: what lets the power
+  through is lit (the value of the element, whether the power reaches it or not), and the
+  values of comparisons and block pins wired to variables are written.
+
+The page of the board holds its state and warnings, the network settings, the automatic
+start (confirmed) and the change of password. Leaving it, by a logout or an end of the
+session, empties every field and drops every question.
+
+Not yet: moving an element by dragging it, components of a board, STRING, the outside
+access of a variable, forcing, export and import of a file. Large programs get slow: about
+0.3 s for each action with 500 networks on a PC. Tablets have not been tried.
 
 ## What exists
 
@@ -37,12 +62,13 @@ about 0.3 s for each action with 500 networks on a PC. Tablets have not been tri
   coils, set and reset, and the standard blocks. Not yet: components, STRING.
 - `src/ladder/`: the editor. Without any screen: `edit.ts` changes a network,
   `layout.ts` places its drawing, `zones.ts` the places a tool may go, `editor.ts` holds
-  the project, the selection and the way back, `draft.ts` keeps it. On screen: `view.ts`
-  (the whole), `draw.ts`, `popover.ts`, `variables.ts`, `fields.ts`, `icons.ts` and
-  `dom.ts`.
-- `src/api/`: the client of the [web API](../docs/api.md). It checks what it reads.
+  the project, the selection and the way back, `draft.ts` keeps it, `online.ts` works the
+  board, `watch.ts` reads the live values. On screen: `view.ts` (the whole), `draw.ts`,
+  `popover.ts`, `variables.ts`, `fields.ts`, `icons.ts` and `dom.ts`.
+- `src/api/`: the client of the [web API](../docs/api.md), which checks what it reads, and
+  the channel of the live values.
 - `src/ui/`: the page, in English and French. `flow.ts` decides which screen is shown,
-  `view.ts` draws it.
+  `view.ts` draws it; `settings.ts` and `settings_view.ts` are the settings of the board.
 - `scripts/`: `page.ts` makes the single file of the page and its content security
   policy; `build.ts` writes them to `dist/`, as the build of the firmware asks;
   `preview.ts` serves the page on the PC.
@@ -55,8 +81,6 @@ standard blocks is compared with that of the engine. The client and the screens 
 tested against the web API of the firmware, built the same way. The built page is driven
 in a browser without a window, with a mouse and a keyboard: a self-hold and a timer made
 there run on the engine.
-
-Planned next: program upload and the live view, for a PC first.
 
 ## Work on it
 

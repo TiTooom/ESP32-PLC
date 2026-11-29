@@ -1,12 +1,18 @@
 // Starts the page: joins the client, the screens and their drawing to the browser.
 import { Client } from "../api/client.ts";
 import type { BoardInfo } from "../api/client.ts";
+import { Live } from "../api/live.ts";
+import type { LiveSocket } from "../api/live.ts";
 import type { BlockType } from "../compiler/catalog.ts";
 import { openDraft } from "../ladder/draft.ts";
 import { Editor } from "../ladder/editor.ts";
+import { Online } from "../ladder/online.ts";
 import { createEditorView } from "../ladder/view.ts";
 import type { EditorView } from "../ladder/view.ts";
 import { Flow } from "./flow.ts";
+import { Settings } from "./settings.ts";
+import { createSettingsView } from "./settings_view.ts";
+import type { SettingsView } from "./settings_view.ts";
 import { pickLanguage } from "./text.ts";
 import type { Language } from "./text.ts";
 import { createView } from "./view.ts";
@@ -42,34 +48,84 @@ const token = kept(() => sessionStorage, kTokenKey);
 const chosen = kept(() => localStorage, kLanguageKey);
 let language = pickLanguage(chosen.get(), navigator.languages);
 
-// The editor of the board last seen. It stays through a new login, with its way back.
-let shown: { key: string; view: EditorView; language: Language | null } | null = null;
+const client = new Client((path, init) => fetch(path, init), token);
 
-function openEditor(board: BoardInfo, catalog: BlockType[]): EditorView {
-  const draft = openDraft(() => localStorage, board.id);
+// The editor of the board last seen. It stays through a new login, with its way back.
+interface Shown {
+  key: string;
+  view: EditorView;
+  settings: SettingsView;
+  language: Language | null;
+  leave(): void; // forgets what was typed and asked
+  left: boolean;
+}
+
+let shown: Shown | null = null;
+
+type Opened = Pick<Shown, "view" | "settings" | "leave">;
+
+function openEditor(board: BoardInfo, catalog: BlockType[]): Opened {
+  // The settings are read again after each end of the session.
+  let settings: Settings;
+  const read = () => {
+    settings = new Settings(client, () => settingsView.redraw(), (why) => {
+      read();
+      flow.ended(why);
+    });
+  };
+  const settingsView = createSettingsView(() => settings, board);
+  read();
+  const draft = openDraft(() => localStorage, board.id, board.unit);
   const points = { inputs: board.inputs.length, outputs: board.outputs.length };
   const editor = new Editor(draft.project, { board: points, blocks: catalog }, draft.save);
-  return createEditorView(editor, () => {
-    const warning = draft.warning();
-    if (warning === null) return null;
-    return warning === "unreadable" ? "draftUnreadable" : "draftNotKept";
-  });
+  const view = createEditorView(
+    editor,
+    () => {
+      const warning = draft.warning();
+      if (warning === null) return null;
+      return warning === "unreadable" ? "draftUnreadable" : "draftNotKept";
+    },
+    (changed) =>
+      new Online(client, editor, board, changed, undefined, () => flow.invalidate()),
+    (told) => new Live(openSocket, () => client.bearer(), told),
+    {
+      element: settingsView.element,
+      shown() {
+        settings.ensure();
+      },
+    },
+  );
+  return {
+    view,
+    settings: settingsView,
+    // No password typed, and no question asked, waits for whoever logs in next.
+    leave() {
+      view.leave();
+      read();
+      settingsView.clear();
+    },
+  };
 }
+
+const openSocket = () =>
+  new WebSocket(`ws://${location.host}/api/live`) as unknown as LiveSocket;
 
 function programEditor(board: BoardInfo, catalog: BlockType[], wanted: Language): EditorView {
   const key = JSON.stringify([board, catalog]);
   if (shown?.key !== key) {
     shown?.view.close();
-    shown = { key, view: openEditor(board, catalog), language: null };
+    shown = { key, ...openEditor(board, catalog), language: null, left: false };
   }
+  shown.left = false;
   if (shown.language !== wanted) {
     shown.view.draw(wanted);
+    shown.settings.draw(wanted);
     shown.language = wanted;
   }
   return shown.view;
 }
 
-const flow = new Flow(new Client((path, init) => fetch(path, init), token), render);
+const flow = new Flow(client, render);
 const show = createView(document.body, {
   create: (password, repeated) => void flow.create(password, repeated),
   login: (password) => void flow.login(password),
@@ -84,6 +140,10 @@ const show = createView(document.body, {
 }, programEditor);
 
 function render(): void {
+  if (shown !== null && !shown.left && flow.screen.name !== "home") {
+    shown.left = true;
+    shown.leave();
+  }
   document.documentElement.lang = language;
   show(flow.screen, flow.busy, language);
 }

@@ -3,14 +3,15 @@
 Turn an ESP32 into a **programmable logic controller**, programmed directly from a web
 browser.
 
-> Status: not usable yet. The engine, the board drivers, the runtime and the component
-> system are written and tested on a PC (`pio test -e native`, 1241 tests
-> passing). The firmware builds for two ESP32-S3 boards and runs the scan cycle with a
-> stored program, and contains Wi-Fi, Ethernet and a web API to send it a program. There
-> is no web page or editor yet. **First trials on hardware:** on an ESP32-S3-DevKitC-1
-> with nothing wired to it, a password, a program upload, run and stop, live values and
-> the reset by button worked through its access point. Ethernet, joining a Wi-Fi
-> network, real inputs and outputs and the Waveshare board have not been tried. See
+> Status: being written, not ready for use. The engine, the board drivers, the runtime,
+> the component system and the web interface are written and tested on a PC. The firmware
+> builds for two ESP32-S3 boards, with the web page inside: ladder editor, transfer, run
+> and stop, live values and network settings. **First trials on hardware** (before the
+> page existed): on an ESP32-S3-DevKitC-1 with nothing wired to it, a password, a program
+> upload, run and stop, live values and the reset by button worked through its access
+> point. **The page has never been served by a board.** Ethernet, joining a Wi-Fi network,
+> real inputs and outputs and the Waveshare board have not been tried. See
+> [the editor](web-editor/),
 > [the program format](docs/program-format.md),
 > [the board profiles](docs/board-profile.md),
 > [the board drivers](docs/board-drivers.md), [the runtime](docs/runtime.md),
@@ -122,8 +123,12 @@ Components: hardware given by the board (I2C, SPI, UART, pins, PWM, LED pulses, 
 counters, interrupts), declared in the board profile, one real example (SHT3x
 temperature and humidity sensor) and a template (see [components](docs/components.md)).
 
-Not implemented yet: forcing, network values, OPC UA, Modbus, the web page and the
-editor.
+Web interface: first password and login, ladder editor, transfer to the board, run and
+stop, reading the project back, live values on the drawing, network settings, automatic
+start and password change, in English and French (see [the editor](web-editor/)).
+
+Not implemented yet: GRAFCET, code blocks, components in the editor, forcing, network
+values, OPC UA, Modbus.
 
 ### Scan cycle
 
@@ -232,7 +237,7 @@ outputs in their safe state. This restart is planned, not yet tested.
 |---|---|
 | [firmware/](firmware/) | PLC engine and drivers (PlatformIO) |
 | [board-profiles/](board-profiles/) | One profile per board |
-| [web-editor/](web-editor/) | Ladder and GRAFCET editor (being written) |
+| [web-editor/](web-editor/) | Web interface: ladder editor (GRAFCET later) |
 | [tests/](tests/) | Host tests |
 | [docs/](docs/) | Architecture decisions and formats |
 
@@ -280,11 +285,8 @@ python firmware/scripts/board_profile.py
 2. Board connection: scan task, board profiles, drivers and a first real component.
 3. Network, web API and connection allocation. Written; first trials on a DevKitC done,
    Ethernet and Wi-Fi station to be tried.
-4. Web ladder editor and live view. In progress: the
-   [project format](docs/project-format.md), its check and its compiler, tested on the
-   engine; the page served by the board, with the first password and the login; the
-   ladder editor. All tried on a PC. Sending the program to the board and the live view
-   are not written yet.
+4. Web ladder editor and live view. Written and tested on a PC: editor, transfer, run
+   and stop, live values, settings. To be tried on a board.
 5. GRAFCET editor.
 6. Code blocks.
 7. Network protocols: OPC UA, Modbus, TCP text client.

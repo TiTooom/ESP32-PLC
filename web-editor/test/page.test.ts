@@ -83,7 +83,12 @@ describe("page in a browser", { skip: missing }, () => {
     await shows("Stopped");
     await tab.click(`[data-page="board"]`);
     await shows("factory password");
-    assert.equal(await tab.read('document.querySelectorAll("input[type=password]").length'), 0);
+    // The login is gone; only the settings of the board still ask for passwords.
+    assert.equal(
+      await tab.read(`[...document.querySelectorAll("input[type=password]")]
+        .every((field) => field.closest(".settings") !== null)`),
+      true,
+    );
     assert.equal(await tab.read("localStorage.getItem('plc.token')"), null);
     assert.match(await tab.read("sessionStorage.getItem('plc.token')"), /^[0-9a-f]{32}$/);
   });

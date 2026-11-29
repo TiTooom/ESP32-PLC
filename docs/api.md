@@ -61,6 +61,7 @@ An error has a body `{"error": "<code>"}`.
 | 405 | `method` | wrong method for this path |
 | 409 | `running` | the program runs, or a fault waits: stop and acknowledge first |
 | 409 | `no_password`, `password_exists`, `damaged` | state of the account |
+| 409 | `program_changed` | at a run: the board holds another program than the one named |
 | 413 | `too_large` | |
 | 415 | `content_type` | |
 | 422 | `bad_password` | 8 to 64 bytes, no control character |
@@ -96,10 +97,10 @@ curl -X POST -H "Authorization: Bearer $T" $B/api/stop
 | `POST /api/logout` | yes | | `{}` |
 | `PUT /api/password` | yes | `current`, `next` | `{}`; every session ends |
 | `GET /api/status` | yes | | see below |
-| `GET /api/board` | yes | | `id`, `name`, `verified`, `periodMs`, `inputs`, `outputs` (names in the order of `%I`, `%Q`), `ethernet`, `wifi` |
+| `GET /api/board` | yes | | `id`, `name`, `unit` (12 hexadecimal digits, one per chip), `verified`, `periodMs`, `inputs`, `outputs` (names in the order of `%I`, `%Q`), `ethernet`, `wifi` |
 | `GET /api/catalog` | yes | | `blocks`, `components`: `key`, `version`, `type`, `pins` (`name`, `type`, `direction`); a component also has its `name` |
 | `GET /api/log` | yes | | `uptimeMs`, `events` (`ms`, `event`, `detail`), oldest first, 32 at most |
-| `POST /api/run` | yes | | 202, `{}` |
+| `POST /api/run` | yes | nothing, or `crc` | 202, `{}` |
 | `POST /api/stop` | yes | | 202, `{}` |
 | `POST /api/acknowledge` | yes | | 202, `{}` |
 | `PUT /api/program` | yes | binary program, 32768 bytes at most | `{}` |
@@ -115,6 +116,11 @@ none **and** has never been configured.
 
 `POST /api/run`, `stop` and `acknowledge` only hand the request to the next scan: read
 the status to see the result.
+
+`POST /api/run` may name the program to start by `crc`, the check written in the header
+of its binary ([program format](program-format.md)). The board then starts it only if it
+is the one it holds, compared between two scans; else 409 `program_changed`. The web page
+always names it. Without a body, whatever program the board holds starts.
 
 The program is the one of [the program format](program-format.md). A refused one gives
 `reason` (text) and `position`, and changes nothing. When a program cannot be saved
@@ -205,4 +211,5 @@ second at most:
 `values` are in the order of `watch`. Bits are 0 or 1. Words and data cells are signed
 32-bit numbers; a REAL is given by its bits. STRING variables cannot be watched yet.
 `view` changes with each subscription. A frame that cannot be sent at once is skipped:
-the scan never waits. The channel ends with its session.
+the scan never waits. The channel ends with its session, and when a new program has been
+transferred.

@@ -5,6 +5,7 @@ import {
   kMaxDepth,
   kMaxElements,
   kMaxErrors,
+  kMaxNameBytes,
   kMaxNetworks,
   kMaxPrograms,
   kMaxVariables,
@@ -68,6 +69,11 @@ const kTypes: readonly string[] = ["BOOL", "INT", "DINT", "REAL", "TIME"];
 const kComparisons: readonly unknown[] = ["=", "<>", "<", "<=", ">", ">="];
 const kAccess: readonly unknown[] = ["internal", "read", "readwrite"];
 const kMaxInt32 = 2147483647;
+// Characters, so that no project can fill the memory of the browser or of the page.
+const kMaxComment = 1000;
+const kMaxTitle = 200; // name of a project, identifier of a board
+const kMaxOperand = 100;
+const kMaxPins = 16; // of a block
 const kMaxReal = 3.4028234663852886e38;
 
 // What makes a project impossible to show and to change. Any other error is one of a
@@ -152,6 +158,15 @@ class Check {
     if (value !== undefined && typeof value !== type) this.fail("badShape", at);
   }
 
+  private comment(value: unknown, at: string): void {
+    this.optional(value, "string", at);
+    this.bounded(value, kMaxComment, at);
+  }
+
+  private bounded(value: unknown, most: number, at: string): void {
+    if (typeof value === "string" && value.length > most) this.fail("tooMany", at);
+  }
+
   // Records a new name, which must differ from every other one whatever the case.
   private define(name: unknown, at: string, what: Declared): void {
     if (typeof name !== "string" || !isName(name)) {
@@ -174,6 +189,8 @@ class Check {
     if (project === null) return;
     if (project.format !== kProjectFormat) this.fail("badFormat", "format");
     if (typeof project.name !== "string") this.fail("badShape", "name");
+    this.bounded(project.name, kMaxTitle, "name");
+    this.bounded(project.board, kMaxTitle, "board");
     if (typeof project.board !== "string" || project.board === "") {
       this.fail("badShape", "board");
     }
@@ -226,7 +243,7 @@ class Check {
     if (access !== undefined && (!kAccess.includes(access) || (input && access === "readwrite"))) {
       this.fail("badAccess", `${at}.access`);
     }
-    this.optional(variable.comment, "string", `${at}.comment`);
+    this.comment(variable.comment, `${at}.comment`);
     this.define(variable.name, `${at}.name`, {
       type: typed ? (type as VariableType) : "BOOL",
       input,
@@ -280,7 +297,7 @@ class Check {
   private checkNetwork(value: unknown): void {
     const network = this.object(value, "", ["comment", "logic", "outputs"]);
     if (network === null) return;
-    this.optional(network.comment, "string", "comment");
+    this.comment(network.comment, "comment");
     this.element(network.logic, "logic", 1);
     const outputs = this.list(network.outputs, "outputs", kMaxElements);
     if (Array.isArray(network.outputs) && outputs.length === 0) {
@@ -357,6 +374,7 @@ class Check {
     if (typeof block.type !== "string" || block.type === "") {
       this.fail("badShape", `${at}.type`);
     }
+    this.bounded(block.type, kMaxNameBytes, `${at}.type`);
     const name = block.name;
     if (typeof name !== "string" || !isName(name)) {
       this.fail("badName", `${at}.name`);
@@ -373,13 +391,20 @@ class Check {
       this.fail("badShape", `${at}.pins`);
       return;
     }
-    for (const [pin, operand] of Object.entries(pins)) {
-      this.operand(operand, `${at}.pins.${pin}`);
+    const named = Object.entries(pins);
+    if (named.length > kMaxPins) this.fail("tooMany", `${at}.pins`);
+    for (const [pin, operand] of named.slice(0, kMaxPins)) {
+      this.bounded(pin, kMaxNameBytes, `${at}.pins`);
+      this.operand(operand, `${at}.pins.${pin.slice(0, kMaxNameBytes)}`);
     }
   }
 
   // What a text operand names, or null once reported.
   private named(text: string, at: string): Declared | null {
+    if (text.length > kMaxOperand) {
+      this.fail("tooMany", at);
+      return null;
+    }
     if (text.startsWith("%")) {
       const point = parseAddress(text);
       if (point === null) {

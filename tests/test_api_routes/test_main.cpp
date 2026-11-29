@@ -133,7 +133,8 @@ struct Web {
         pause.during = [this] { runner->cycle(); };
         account.load();
         api.reset(new plc::Api({*controller, auth, account, relay, mailbox, *upload, links,
-                                live, clock, pause, profile, blocks, &components, 10}));
+                                live, clock, pause, profile, blocks, &components, 10,
+                                "0123456789ab"}));
         api->begin(settings);
         cycle();
         if (first) update();
@@ -482,7 +483,8 @@ static void test_board_and_catalog()
     Web web;
     const std::string token = web.create();
     assertAnswer(web.get("/api/board", token), 200,
-                 "{\"id\":\"test_board\",\"name\":\"Test \\\"board\\\"\",\"verified\":false,"
+                 "{\"id\":\"test_board\",\"name\":\"Test \\\"board\\\"\","
+                 "\"unit\":\"0123456789ab\",\"verified\":false,"
                  "\"periodMs\":10,\"inputs\":[\"DI1\",\"DI2\"],\"outputs\":[\"RO1\"],"
                  "\"ethernet\":false,\"wifi\":true}");
     const Answer catalog = web.get("/api/catalog", token);
@@ -879,6 +881,56 @@ static plc::LiveState frame(Web& web, std::string* out = nullptr)
     return state;
 }
 
+static std::string runOf(uint32_t crc) { return "{\"crc\":" + std::to_string(crc) + "}"; }
+
+// A run may name its program, so that no other one is started.
+static void test_a_run_of_a_named_program()
+{
+    Web web;
+    const std::string token = web.create();
+    const auto run = [&](const std::string& body) {
+        return web.call(Method::kPost, "/api/run", body, token);
+    };
+    assertAnswer(run(runOf(0)), 409, "program_changed");  // no program
+    const Bytes first = program(7);
+    const Bytes second = program(8);
+    const auto crcOf = [](const Bytes& binary) {
+        return static_cast<uint32_t>(binary[12]) | binary[13] << 8 | binary[14] << 16 |
+               static_cast<uint32_t>(binary[15]) << 24;
+    };
+    TEST_ASSERT_EQUAL(200, web.send(first, token).status);
+    TEST_ASSERT_EQUAL(200, web.send(second, token).status);
+    // At once after the upload, before any other cycle has told the status.
+    assertAnswer(run(runOf(crcOf(first))), 409, "program_changed");
+    web.wait(100);
+    TEST_ASSERT_TRUE(web.controller->state() == State::kStop);
+    for (const char* body : {"{}", "{\"crc\":\"1\"}", "{\"crc\":1,\"x\":2}", "[1]", "x"}) {
+        assertAnswer(run(body), 400, "bad_request");
+    }
+    Headers headers;
+    headers.contentType = "text/plain";
+    assertAnswer(web.call(Method::kPost, "/api/run", runOf(crcOf(second)), token,
+                          Origin::kHotspot, headers),
+                 415);
+    web.wait(100);
+    TEST_ASSERT_TRUE(web.controller->state() == State::kStop);
+    assertAnswer(run(runOf(crcOf(second))), 202);
+    web.wait(100);
+    TEST_ASSERT_TRUE(web.controller->state() == State::kRun);
+}
+
+// The addresses watched were those of the former program.
+static void test_a_new_program_closes_the_live_view()
+{
+    Web web;
+    const std::string token = web.create();
+    TEST_ASSERT_TRUE(openLive(web, "{\"token\":\"" + token + "\",\"watch\":\"QW0\"}"));
+    TEST_ASSERT_EQUAL(422, web.send(Bytes(10, 1), token).status);  // refused: nothing changed
+    TEST_ASSERT_TRUE(frame(web) != plc::LiveState::kClosed);
+    TEST_ASSERT_EQUAL(200, web.send(program(7), token).status);
+    TEST_ASSERT_TRUE(frame(web) == plc::LiveState::kClosed);
+}
+
 static std::string watch(const std::string& token, const char* list)
 {
     return "{\"token\":\"" + token + "\",\"watch\":\"" + list + "\"}";
@@ -1039,5 +1091,7 @@ int main()
     RUN_TEST(test_reset_by_button);
     RUN_TEST(test_failed_reset_keeps_what_the_flash_holds);
     RUN_TEST(test_random_requests_open_nothing);
+    RUN_TEST(test_a_new_program_closes_the_live_view);
+    RUN_TEST(test_a_run_of_a_named_program);
     return UNITY_END();
 }

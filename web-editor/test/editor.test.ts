@@ -311,7 +311,7 @@ describe("editor", () => {
     const { edited } = editor();
     edited.addProgram();
     assert.equal(edited.program, 1);
-    edited.renameProgram("main");
+    edited.renameProgram("program1");
     assert.equal(edited.refused, "duplicateName");
     edited.renameProgram("Safety checks");
     assert.equal(edited.refused, "badName");
@@ -325,6 +325,54 @@ describe("editor", () => {
     assert.equal(edited.project.programs.length, 1);
     edited.undo();
     assert.equal(edited.project.programs.length, 2);
+  });
+
+  test("programs change places, the selection staying with the one shown", () => {
+    const { edited } = editor();
+    edited.renameProgram("Faults");
+    edited.addProgram();
+    edited.addProgram();
+    const names = () => edited.project.programs.map((program) => program.name);
+    assert.deepEqual(names(), ["Faults", "Program2", "Program3"]);
+    edited.select(0, ["logic"]);
+    edited.moveProgram(-1);
+    assert.deepEqual(names(), ["Faults", "Program3", "Program2"]);
+    assert.equal(edited.program, 1);
+    assert.deepEqual(edited.selection, { network: 0, path: ["logic"] });
+    edited.moveProgram(-1);
+    const before = edited.project;
+    edited.moveProgram(-1); // already first
+    assert.equal(edited.project, before);
+    edited.undo();
+    edited.undo();
+    assert.deepEqual(names(), ["Faults", "Program2", "Program3"]);
+    assert.equal(edited.program, 2);
+    const last = edited.project;
+    edited.moveProgram(1); // already last
+    assert.equal(edited.project, last);
+  });
+
+  // The programs run from the first to the last: on a conflict, the later one wins.
+  test("the order of the programs is the order they run in", {
+    skip: !compilerFound && "g++ not found",
+  }, () => {
+    const { edited } = editor();
+    variable(edited, "Out", { address: "%Q0" });
+    const write = (kind: "set" | "reset") => {
+      edited.select(0, ["outputs", 0]);
+      edited.change({ kind, target: "Out" });
+    };
+    write("set");
+    edited.addProgram();
+    write("reset");
+    const result = () => {
+      const { binary, errors } = compile(edited.project, context);
+      assert.deepEqual(errors, []);
+      return binary!;
+    };
+    assert.equal(runOnEngine(result(), [{ expect: { Out: 0 } }]), null);
+    edited.moveProgram(-1); // the reset now runs first
+    assert.equal(runOnEngine(result(), [{ expect: { Out: 1 } }]), null);
   });
 
   test("a change that would pass a limit is dropped", () => {
@@ -412,7 +460,7 @@ describe("draft", () => {
       // The editor tells programs apart by their names.
       JSON.stringify({
         ...newProject("b"),
-        programs: [newProject("b").programs[0], { ...newProject("b").programs[0], name: "MAIN" }],
+        programs: [newProject("b").programs[0], { ...newProject("b").programs[0], name: "PROGRAM1" }],
       }),
     ]) {
       assert.deepEqual(readDraft(text, "b"), { project: newProject("b"), unreadable: true }, text);
@@ -427,12 +475,43 @@ describe("draft", () => {
   });
 });
 
+describe("limits of what a project may hold", () => {
+  const long = "x".repeat(1001);
+  const held = (change: (project: any) => void) => {
+    const project = newProject("b") as any;
+    project.programs[0].networks[0].logic = { kind: "block", type: "TON", name: "T", pins: {} };
+    change(project);
+    return checkShape(project).map((error) => error.code);
+  };
+
+  test("texts and pins are bounded", () => {
+    assert.deepEqual(held(() => {}), []);
+    assert.deepEqual(held((p) => (p.programs[0].networks[0].comment = long.slice(1))), []);
+    for (const change of [
+      (p: any) => (p.name = long),
+      (p: any) => (p.programs[0].networks[0].comment = long),
+      (p: any) => (p.variables = [{ name: "a", type: "BOOL", comment: long }]),
+      (p: any) => (p.programs[0].networks[0].outputs[0].target = "a".repeat(101)),
+      (p: any) => (p.programs[0].networks[0].logic.type = "T".repeat(48)),
+      (p: any) => (p.programs[0].networks[0].logic.pins = { PT: "a".repeat(101) }),
+      (p: any) =>
+        (p.programs[0].networks[0].logic.pins = Object.fromEntries(
+          Array.from({ length: 17 }, (_, i) => [`p${i}`, 1]),
+        )),
+      (p: any) => (p.programs[0].networks[0].logic.pins = { ["P".repeat(48)]: 1 }),
+    ]) {
+      assert.notDeepEqual(held(change), [], String(change));
+    }
+  });
+});
+
 describe("kept program", () => {
   function store(initial: Record<string, string> = {}) {
     const kept = new Map(Object.entries(initial));
     const keeper = {
       full: false,
       getItem: (key: string) => kept.get(key) ?? null,
+      removeItem: (key: string) => void kept.delete(key),
       setItem(key: string, value: string) {
         if (this.full) throw new Error("full");
         kept.set(key, value);
@@ -449,6 +528,16 @@ describe("kept program", () => {
     assert.deepEqual([...kept.keys()], ["plc.draft.b"]);
     assert.equal(openDraft(() => keeper, "b").project.name, "Mine");
     assert.equal(openDraft(() => keeper, "c").project.name, "Project");
+  });
+
+  // Programs were first kept by profile only.
+  test("a program kept for the profile goes to the first board that asks", () => {
+    const { kept, keeper } = store({
+      "plc.draft.b": JSON.stringify({ ...newProject("b"), name: "Former" }),
+    });
+    assert.equal(openDraft(() => keeper, "b", "unit1").project.name, "Former");
+    assert.deepEqual([...kept.keys()], ["plc.draft.b.unit1"]);
+    assert.equal(openDraft(() => keeper, "b", "unit2").project.name, "Project");
   });
 
   test("what cannot be read is set apart before anything is written over it", () => {

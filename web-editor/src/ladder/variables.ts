@@ -51,8 +51,12 @@ export function variables(say: Words, editor: Editor): HTMLElement {
         (retain) => change({ retain }),
         addressed,
       ),
-      field("v-comment", variable.comment ?? "", say("comment"), (comment) =>
-        change({ comment }),
+      field(
+        "v-comment",
+        variable.comment ?? "",
+        say("comment"),
+        (comment) => change({ comment }),
+        { maxlength: "1000" },
       ),
       h(
         "button",

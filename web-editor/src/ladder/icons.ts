@@ -2,7 +2,20 @@
 import { svg } from "./dom.ts";
 import type { Tool } from "./editor.ts";
 
-export type Icon = Tool | "undo" | "redo" | "delete" | "add" | "up" | "down" | "close";
+export type Icon =
+  | Tool
+  | "undo"
+  | "redo"
+  | "delete"
+  | "add"
+  | "up"
+  | "down"
+  | "close"
+  | "transfer"
+  | "load"
+  | "run"
+  | "stop"
+  | "acknowledge";
 
 const kContact = "M1 12 H8 M8 5 V19 M16 5 V19 M16 12 H23";
 const kCoil = "M1 12 H6 M9 5 Q3 12 9 19 M15 5 Q21 12 15 19 M18 12 H23";
@@ -24,6 +37,11 @@ const kIcons: Record<Icon, [path: string, letters?: string]> = {
   up: ["M6 14 L12 8 L18 14"],
   down: ["M6 10 L12 16 L18 10"],
   close: ["M6 6 L18 18 M18 6 L6 18"],
+  transfer: ["M12 16 V4 M7 9 L12 4 L17 9 M4 17 V20 H20 V17"],
+  load: ["M12 4 V16 M7 11 L12 16 L17 11 M4 17 V20 H20 V17"],
+  run: ["M8 5 L19 12 L8 19 Z"],
+  stop: ["M6 6 H18 V18 H6 Z"],
+  acknowledge: ["M5 13 L10 18 L19 6"],
 };
 
 export function icon(name: Icon): SVGElement {

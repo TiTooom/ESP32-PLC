@@ -30,4 +30,11 @@ bool ProgramUpload::run(bool running)
     return true;
 }
 
+bool NamedRun::run(bool)
+{
+    asked_ = controller_.hasProgram() && controller_.programCrc() == crc_;
+    if (asked_) controller_.requestRun();
+    return false;
+}
+
 }  // namespace plc

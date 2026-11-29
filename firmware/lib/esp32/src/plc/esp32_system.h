@@ -14,6 +14,10 @@ namespace plc {
 
 ResetCause resetCause();
 
+// 12 hexadecimal digits that tell this chip from every other one: its factory address.
+// Empty if it cannot be read.
+void boardUnit(char (&unit)[13]);
+
 // The task watchdog restarts the board when a watched task stops feeding it.
 class Esp32Watchdog final : public Watchdog {
 public:

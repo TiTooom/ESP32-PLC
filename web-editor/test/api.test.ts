@@ -78,15 +78,18 @@ describe("client and board", { skip: !compilerFound && "g++ not found" }, () => 
     const board = value(await client.board());
     assert.deepEqual(board, {
       id: "pc_board",
+      unit: "00000000000a",
       name: "Board on the PC",
       verified: false,
       inputs: ["DI1", "DI2"],
       outputs: ["RO1", "RO2"],
+      ethernet: false,
+      wifi: true,
     });
     assert.deepEqual(value(await client.catalog()), kStandardBlocks);
     const status = value(await client.status());
     assert.equal(status.state, "STOP");
-    assert.equal(status.program.present, false);
+    assert.deepEqual(status.program, { present: false, crc: 0 });
     assert.equal(status.network.factoryHotspotPassword, true);
     assert.equal(status.network.configured, false);
     assert.equal(status.inputs, "00");

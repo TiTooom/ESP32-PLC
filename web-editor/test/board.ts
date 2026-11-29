@@ -27,6 +27,12 @@ export interface Board {
   fetch(path: string, init?: RequestInit): Promise<Response>;
   // Time of the board that passes before the next request.
   pass(ms: number): void;
+  // The live channel: its first message, its next frame (null without one, undefined once
+  // closed), its end.
+  openLive(message: object): Promise<boolean>;
+  liveFrame(): Promise<string | null | undefined>;
+  closeLive(): Promise<void>;
+  setInput(number: number, on: boolean): Promise<void>;
   close(): void;
 }
 
@@ -98,6 +104,23 @@ export function startBoard(mode: "new" | "damaged" | "configured" = "new"): Boar
     },
     pass(ms) {
       passed += ms;
+    },
+    async openLive(message) {
+      const body = Buffer.from(JSON.stringify(message));
+      const reply = await request({ method: "LIVE", path: "/api/live", body });
+      return reply.status === 200;
+    },
+    async liveFrame() {
+      const reply = await request({ method: "FRAME", path: "/api/live" });
+      if (reply.status === 410) return undefined;
+      return reply.status === 200 ? new TextDecoder().decode(reply.body) : null;
+    },
+    async closeLive() {
+      await request({ method: "UNLIVE", path: "/api/live" });
+    },
+    async setInput(number, on) {
+      const body = Buffer.from(on ? "1" : "0");
+      await request({ method: "SET", path: String(number), body });
     },
     close() {
       child.stdin.end();

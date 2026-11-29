@@ -29,8 +29,8 @@ Programs in `cross/` run parts of the firmware on the PC for the tests of
 - `engine_runner.cpp` runs a program binary on the engine, scan by scan: inputs given,
   values asked back; it also lists the standard blocks. Both sides of
   [the program format](../docs/program-format.md) are thus checked together.
-- `api_runner.cpp` answers requests with the [web API](../docs/api.md), on a station with
-  fake hardware.
+- `api_runner.cpp` answers requests and live frames with the [web API](../docs/api.md),
+  on a station with fake hardware whose inputs the tests set.
 
 `pio test` ignores `page/` and `cross/`.
 

@@ -5,7 +5,7 @@ PLC engine and drivers (PlatformIO project).
 ## Status
 
 - `lib/core/`: engine core, no Arduino code. Tested on a PC only:
-  `pio test -e native` passes (1241 tests with the drivers, services and components). It contains:
+  `pio test -e native` passes (1243 tests with the drivers, services and components). It contains:
   - types, CRC-32, block registry, program validation against
     [docs/program-format.md](../docs/program-format.md), memory image, virtual machine;
   - the nine standard blocks (TON, TOF, TP, CTU, CTD, R_TRIG, F_TRIG, SR, RS);
@@ -45,7 +45,8 @@ PLC engine and drivers (PlatformIO project).
   out of 320 KB, of which the controller takes about 90 KB, and about 1.1 MB of flash.
   The web adds 64 KB of buffers at start-up, in external RAM when the board has it. What
   the radio and the server use while running has not been measured.
-- Tried on an ESP32-S3-DevKitC-1 only, with nothing wired: access point, password,
+- Tried on an ESP32-S3-DevKitC-1 only, with nothing wired, **before the web page
+  existed**: access point, password,
   program upload, run and stop, live values, project, automatic start, reset by button.
   With a small program and 150 status requests: scan of 0.4 ms at most, 10.03 ms at most
   between two starts. Not tried: Ethernet, Wi-Fi station, real inputs and outputs,

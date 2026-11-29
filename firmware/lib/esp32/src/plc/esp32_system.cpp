@@ -1,7 +1,10 @@
 #include <plc/esp32_system.h>
 
+#include <esp_mac.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
+
+#include <cstdio>
 
 namespace plc {
 
@@ -44,6 +47,15 @@ void Esp32Watchdog::feed()
 {
     // Asked first: a reset from a task that is not watched prints an error.
     if (esp_task_wdt_status(nullptr) == ESP_OK) esp_task_wdt_reset();
+}
+
+void boardUnit(char (&unit)[13])
+{
+    uint8_t mac[8] = {};
+    unit[0] = '\0';
+    if (esp_efuse_mac_get_default(mac) != ESP_OK) return;
+    std::snprintf(unit, sizeof(unit), "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2],
+                  mac[3], mac[4], mac[5]);
 }
 
 }  // namespace plc

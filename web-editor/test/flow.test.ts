@@ -327,6 +327,18 @@ describe("screens", { skip: !compilerFound && "g++ not found" }, () => {
     }
   });
 
+  test("an answer asked before the board was worked is dropped", async () => {
+    const { flow, net, changes } = await loggedIn();
+    let release = () => {};
+    net.held = new Promise((done) => (release = done));
+    const late = flow.tick();
+    flow.invalidate();
+    const before = changes();
+    release();
+    await late;
+    assert.equal(changes(), before);
+  });
+
   test("two turns never run together", async () => {
     const { flow, net } = await loggedIn();
     let release = () => {};

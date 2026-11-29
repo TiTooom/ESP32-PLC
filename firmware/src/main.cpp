@@ -364,9 +364,11 @@ void webTurn()
 void startWeb()
 {
     static plc::ProgramUpload upload(*engine, programs);
+    static char unit[13];
+    plc::boardUnit(unit);
     static plc::Api api({*engine, auth, account, relayStorage, mailbox, upload, links,
                          liveValues, boardClock, pauses, kBoard, blockRegistry, &components,
-                         kPeriodMs});
+                         kPeriodMs, unit});
     static plc::NetworkSettings settings;
     if (plc::loadNetworkSettings(relayStorage, settings) == plc::SettingsSource::kDamaged) {
         Serial.println("Network settings unreadable: factory values");
