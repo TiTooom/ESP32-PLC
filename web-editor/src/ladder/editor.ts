@@ -5,14 +5,20 @@
 import type { BlockType } from "../compiler/catalog.ts";
 import { compile } from "../compiler/compile.ts";
 import type { BoardPoints, CompileResult } from "../compiler/compile.ts";
+import { flatten } from "../compiler/grafcet.ts";
+import { nodeIn, putTool, removeFrom, replaceIn } from "../grafcet/edit.ts";
+import type { ChartNode, ChartPath, ChartTool, Target } from "../grafcet/edit.ts";
+import { renameInCondition, stepOf } from "../model/condition.ts";
 import { isName, networksOf, parseAddress } from "../model/project.ts";
 import type {
   Block,
   Coil,
   Element,
+  GrafcetProgram,
   LadderProgram,
   Network,
   Operand,
+  Part,
   Program,
   Project,
   Variable,
@@ -20,7 +26,7 @@ import type {
 } from "../model/project.ts";
 import { checkShape } from "../model/project_check.ts";
 import type { ErrorCode, ProjectError } from "../model/project_check.ts";
-import { emptyNetwork, emptyProgram } from "./draft.ts";
+import { emptyChart, emptyNetwork, emptyProgram } from "./draft.ts";
 import { addOutput, extend, insert, nodeAt, remove, replace } from "./edit.ts";
 import type { Edit, Node, Path, Selection, Side } from "./edit.ts";
 import type { Zone } from "./zones.ts";
@@ -62,12 +68,15 @@ export interface Context {
 interface State {
   project: Project;
   program: number;
-  selection: Spot | null;
+  selection: Spot | null; // in a ladder program
+  part: ChartPath | null; // selected in a chart
 }
 
 export class Editor {
   readonly context: Context;
   refused: ErrorCode | null = null;
+  // The steps the latest removal took besides what was selected.
+  removed: number[] = [];
   private state: State;
   private past: State[] = [];
   private future: State[] = [];
@@ -77,7 +86,7 @@ export class Editor {
 
   // saved: told of every new project, to keep it.
   constructor(project: Project, context: Context, saved: (project: Project) => void) {
-    this.state = { project, program: 0, selection: null };
+    this.state = { project, program: 0, selection: null, part: null };
     this.context = context;
     this.saved = saved;
   }
@@ -92,6 +101,10 @@ export class Editor {
 
   get selection(): Spot | null {
     return this.state.selection;
+  }
+
+  get part(): ChartPath | null {
+    return this.state.part;
   }
 
   get canUndo(): boolean {
@@ -119,7 +132,7 @@ export class Editor {
 
   // Replaces the whole project, as read from the board. It can be taken back.
   load(project: Project): void {
-    this.commit({ project, program: 0, selection: null });
+    this.commit({ project, program: 0, selection: null, part: null });
   }
 
   private compile(): CompileResult {
@@ -149,11 +162,73 @@ export class Editor {
       const former = this.selection?.network === network ? this.selection : null;
       selection = { network, ...(range ? extend(held, former, path) : { path }) };
     }
-    this.look({ selection });
+    this.look({ selection, part: null });
   }
 
   deselect(): void {
-    this.look({ selection: null });
+    this.look({ selection: null, part: null });
+  }
+
+  // The chart shown; empty for a ladder program.
+  chart(): Part[] {
+    const program = this.project.programs[this.program]!;
+    return program.language === "grafcet" ? program.chart : [];
+  }
+
+  // The selected part or action of the chart shown.
+  partNode(): ChartNode | undefined {
+    return this.part === null ? undefined : nodeIn(this.chart(), this.part);
+  }
+
+  pickPart(path: ChartPath): void {
+    const held = nodeIn(this.chart(), path) !== undefined;
+    this.look({ selection: null, part: held ? path : null });
+  }
+
+  // Puts a tool on a place of the chart shown. True if what is then selected waits to be
+  // typed.
+  placeChart(tool: ChartTool, target: Target): boolean {
+    const free = this.freeSteps();
+    const edit = putTool(this.chart(), tool, target, () => free.next().value);
+    if (edit === null) return false;
+    const before = this.project;
+    this.commit({ project: this.withChart(edit.chart), part: edit.selection });
+    if (this.project === before) return false;
+    const kind = this.partNode()?.kind;
+    return kind !== "step" && kind !== undefined;
+  }
+
+  // Replaces the selected part or action by its new form.
+  changePart(node: ChartNode): void {
+    const former = this.partNode();
+    if (former === undefined) return;
+    let project = this.withChart(replaceIn(this.chart(), this.part!, node));
+    if (node.kind === "step" && former.kind === "step" && node.number !== former.number) {
+      const numbers = stepNumbers(this.project);
+      if (numbers.includes(node.number)) return this.refuse("duplicateStep");
+      if (this.taken(`X${node.number}`)) return this.refuse("duplicateName");
+      // What named the step follows it, unless another one had the same number.
+      const alone = numbers.filter((number) => number === former.number).length === 1;
+      if (alone && Number.isInteger(node.number)) {
+        project = renumber(project, former.number, node.number);
+      }
+    }
+    this.commit({ project });
+  }
+
+  // The first step numbers that nothing uses.
+  private *freeSteps(): Generator<number, number> {
+    const used = new Set(stepNumbers(this.project));
+    for (let number = 0; ; number++) {
+      if (!used.has(number) && !this.taken(`X${number}`)) yield number;
+    }
+  }
+
+  private withChart(chart: Part[]): Project {
+    const programs = this.project.programs.map((program, i) =>
+      i === this.program ? ({ ...program, chart } as GrafcetProgram) : program,
+    );
+    return { ...this.project, programs };
   }
 
   // blockType: of a new block; negated: of a new contact.
@@ -215,7 +290,23 @@ export class Editor {
   }
 
   remove(): void {
-    this.edit((network, selection) => remove(network, selection!), true);
+    if (this.part === null) {
+      this.edit((network, selection) => remove(network, selection!), true);
+      return;
+    }
+    const edit = removeFrom(this.chart(), this.part);
+    if (edit === null) return this.refuse("cannotRemove");
+    const selected = this.partNode()!;
+    const kept = new Set(flatten(edit.chart).steps.map(({ step }) => step.number));
+    const gone = flatten(this.chart())
+      .steps.map(({ step }) => step.number)
+      .filter((number) => !kept.has(number))
+      .filter((number) => selected.kind !== "step" || selected.number !== number);
+    const before = this.project;
+    this.commit({ project: this.withChart(edit.chart), part: edit.selection });
+    if (this.project === before) return;
+    this.removed = gone;
+    this.tell();
   }
 
   // Replaces the selected element or coil by its new form.
@@ -280,18 +371,24 @@ export class Editor {
 
   selectProgram(index: number): void {
     if (this.project.programs[index] === undefined || index === this.program) return;
-    this.look({ program: index, selection: null });
+    this.look({ program: index, selection: null, part: null });
   }
 
-  addProgram(): void {
+  addProgram(language: Program["language"] = "ladder"): void {
     const names = new Set(this.project.programs.map((p) => p.name.toLowerCase()));
     let number = this.project.programs.length + 1;
     while (names.has(`program${number}`)) number++;
-    const programs = [...this.project.programs, emptyProgram(`Program${number}`)];
+    const name = `Program${number}`;
+    const added =
+      language === "ladder"
+        ? emptyProgram(name)
+        : emptyChart(name, this.freeSteps().next().value);
+    const programs = [...this.project.programs, added];
     this.commit({
       project: { ...this.project, programs },
       program: programs.length - 1,
       selection: null,
+      part: null,
     });
   }
 
@@ -303,6 +400,7 @@ export class Editor {
       project: { ...this.project, programs },
       program: Math.min(this.program, programs.length - 1),
       selection: null,
+      part: null,
     });
   }
 
@@ -403,6 +501,7 @@ export class Editor {
     to.push(this.state);
     this.state = state;
     this.refused = null;
+    this.removed = [];
     this.saved(state.project);
     this.tell();
   }
@@ -448,6 +547,7 @@ export class Editor {
     this.future = [];
     this.state = { ...this.state, ...patch };
     this.refused = null;
+    this.removed = [];
     this.saved(patch.project);
     this.tell();
   }
@@ -456,6 +556,7 @@ export class Editor {
   private look(patch: Partial<State>): void {
     this.state = { ...this.state, ...patch };
     this.refused = null;
+    this.removed = [];
     this.tell();
   }
 
@@ -468,11 +569,13 @@ export class Editor {
     for (const listener of this.listeners) listener();
   }
 
-  // True if a variable or a block instance has this name, apart from `own`.
+  // True if a variable, a step or a block instance has this name, apart from `own`.
   private taken(name: string, own?: string): boolean {
     const wanted = name.toLowerCase();
     if (wanted === own?.toLowerCase()) return false;
+    const step = stepOf(name);
     return (
+      (step !== null && stepNumbers(this.project).includes(step)) ||
       this.project.variables.some((v) => v.name.toLowerCase() === wanted) ||
       blocksOf(this.project).some((block) => block.name.toLowerCase() === wanted)
     );
@@ -506,6 +609,31 @@ function blocksOf(project: Project): Block[] {
     }
   }
   return found;
+}
+
+// The numbers of the steps of every chart, each as often as it is used.
+function stepNumbers(project: Project): number[] {
+  return project.programs.flatMap((program) =>
+    program.language === "grafcet"
+      ? flatten(program.chart).steps.map(({ step }) => step.number)
+      : [],
+  );
+}
+
+// The project with a step known under another number: its jumps, and what reads it.
+function renumber(project: Project, from: number, to: number): Project {
+  const part = (held: Part): Part => {
+    if (held.kind === "jump") return held.step === from ? { ...held, step: to } : held;
+    if (held.kind !== "choice" && held.kind !== "parallel") return held;
+    return { ...held, branches: held.branches.map((branch) => branch.map(part)) };
+  };
+  const named = renameOperands(project, `X${from}`, `X${to}`, false);
+  const programs = named.programs.map((program) =>
+    program.language === "grafcet"
+      ? { ...program, chart: program.chart.map(part) }
+      : program,
+  );
+  return { ...named, programs };
 }
 
 // The project with a name changed in every operand: of a variable ("name"), or of a block
@@ -550,10 +678,32 @@ function renameOperands(
       ...(output.when === undefined ? {} : { when: element(output.when) }),
     })),
   });
+  const text = (condition: string) => renameInCondition(condition, from, to, instance);
+  const part = (held: Part): Part => {
+    switch (held.kind) {
+      case "step": {
+        if (held.actions === undefined) return held;
+        const actions = held.actions.map((action) => ({
+          ...action,
+          target: renamed(action.target),
+          ...(action.kind === "continuous" && action.when !== undefined
+            ? { when: text(action.when) }
+            : {}),
+        }));
+        return { ...held, actions };
+      }
+      case "transition":
+        return { ...held, condition: text(held.condition) };
+      case "jump":
+        return held;
+      default:
+        return { ...held, branches: held.branches.map((branch) => branch.map(part)) };
+    }
+  };
   const programs = project.programs.map((program) =>
     program.language === "ladder"
       ? { ...program, networks: program.networks.map(rewired) }
-      : program,
+      : { ...program, chart: program.chart.map(part) },
   );
   return { ...project, programs };
 }

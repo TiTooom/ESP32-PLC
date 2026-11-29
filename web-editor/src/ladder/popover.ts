@@ -13,10 +13,11 @@ import { check, field, select } from "./fields.ts";
 import type { Words } from "./fields.ts";
 
 // A name a node reads or writes, and the type that a new variable of it would take.
-type Used = [operand: Operand, type: VariableType];
+export type Used = [operand: Operand, type: VariableType];
 
-// Buttons that declare the names that nothing declares.
-function declarations(say: Words, editor: Editor, used: Used[]): Child[] {
+// Buttons that declare the names that nothing declares, in a place that stays, so that a
+// button appearing moves no field.
+export function declarations(say: Words, editor: Editor, used: Used[]): HTMLElement {
   const missing = new Set(
     editor
       .errors()
@@ -30,7 +31,7 @@ function declarations(say: Words, editor: Editor, used: Used[]): Child[] {
     const lower = operand.toLowerCase();
     if (!known.has(lower) && missing.has(lower)) offered.set(operand, type);
   }
-  return [...offered].map(([name, type]) =>
+  const buttons = [...offered].map(([name, type]) =>
     h(
       "button",
       {
@@ -44,6 +45,7 @@ function declarations(say: Words, editor: Editor, used: Used[]): Child[] {
       say("declare", { name, type }),
     ),
   );
+  return h("div", { class: "declares" }, ...buttons);
 }
 
 function blockFields(say: Words, editor: Editor, node: Block): [Child[], Used[]] {
@@ -166,16 +168,12 @@ function fieldsOf(say: Words, editor: Editor, node: Node): [Child[], Used[]] | n
 }
 
 // at: where the element is, in its drawing. close: by the button or the Enter key.
-export function popover(
+export function form(
   say: Words,
-  editor: Editor,
   at: { x: number; y: number; key: string },
   close: () => void,
-): HTMLElement | null {
-  const node = editor.node();
-  const fields = node === undefined ? null : fieldsOf(say, editor, node);
-  if (fields === null) return null;
-  const [shown, used] = fields;
+  content: Child[],
+): HTMLElement {
   return h(
     "form",
     {
@@ -189,9 +187,20 @@ export function popover(
         close();
       },
     },
-    ...shown,
-    // A place that stays, so that a button appearing moves no field.
-    h("div", { class: "declares" }, ...declarations(say, editor, used)),
+    ...content,
     h("button", { type: "submit", class: "ok", "data-action": "close" }, say("ok")),
   );
+}
+
+export function popover(
+  say: Words,
+  editor: Editor,
+  at: { x: number; y: number; key: string },
+  close: () => void,
+): HTMLElement | null {
+  const node = editor.node();
+  const fields = node === undefined ? null : fieldsOf(say, editor, node);
+  if (fields === null) return null;
+  const [shown, used] = fields;
+  return form(say, at, close, [...shown, declarations(say, editor, used)]);
 }

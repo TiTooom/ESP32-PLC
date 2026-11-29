@@ -14,6 +14,12 @@ export const emptyProgram = (name: string): Program => ({
   networks: [emptyNetwork()],
 });
 
+export const emptyChart = (name: string, step: number): Program => ({
+  name,
+  language: "grafcet",
+  chart: [{ kind: "step", number: step, initial: true }],
+});
+
 export function newProject(board: string): Project {
   return {
     format: kProjectFormat,
@@ -118,10 +124,8 @@ export function acceptProject(
   if (checkShape(value).length === 0) {
     const project = value as Project;
     if (project.board !== board) return { project: null, otherBoard: true };
-    // The editor tells programs apart by their names, and shows one at least. It cannot
-    // show a chart yet.
-    const ladder = project.programs.every((program) => program.language === "ladder");
-    if (ladder && distinct(project.programs)) {
+    // The editor tells programs apart by their names, and shows one at least.
+    if (distinct(project.programs)) {
       const programs =
         project.programs.length > 0 ? project.programs : [emptyProgram("Program1")];
       return { project: { ...project, programs }, otherBoard: false };

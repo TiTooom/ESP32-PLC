@@ -1,8 +1,8 @@
 # web-editor
 
-Web interface served by the ESP32: ladder editor (GRAFCET later), transfer, run and
-stop, live values, and the settings of the board. Tried in a browser on a PC with the web
-API of the firmware behind, **not yet served by a board**.
+Web interface served by the ESP32: ladder and GRAFCET editor, transfer, run and stop,
+live values, and the settings of the board. Tried in a browser on a PC with the web API of
+the firmware behind, **not yet served by a board**.
 
 ## The editor
 
@@ -12,6 +12,10 @@ one fills the middle; what is wrong is listed below and marked on the drawing.
 A project holds as many programs as wanted, each doing its own job; none is a main one.
 All run at each scan, **from the first to the last**, and the last write of a variable
 wins. The program shown in the list can be renamed, moved earlier or later, and removed.
+A program is written in ladder (**L** in the list) or in GRAFCET (**G**): one button
+above the list adds each kind.
+
+### Ladder
 
 1. Choose a tool in the bar, or by its key: contact (C), normally closed contact (X),
    comparison (K), block (F), coil (B), negated coil (N), set (S), reset (R).
@@ -27,6 +31,30 @@ delete. The wires are drawn by the editor: no wiring that means nothing can be m
 
 A parallel added on an empty place takes it: a wire is never put beside an element.
 
+### GRAFCET
+
+A new chart holds its initial step. Choose a tool in the bar, or by its key, then click
+one of the points that appear:
+
+| Tool | Key | Where | Effect |
+|---|---|---|---|
+| Step and transition | E | on a link | adds both, in the order that suits the place |
+| Choice (OR) | O | beside a transition, or beside a choice | another way |
+| Simultaneous (AND) | P | beside a step, or beside a parallel | another sequence running with it |
+| Jump | J | at the end of a sequence or of a way | leads to a step |
+| Action | A | beside a step | an action of this step |
+
+Type the condition on the transition, such as `Start AND NOT Stop` or `2s/X1`
+([syntax](../docs/project-format.md#conditions)); an action is a target and how it is
+written. The links are drawn by the editor, and **only places that keep a chart in order
+are offered**: steps and transitions go on alternating. Delete takes the selection away
+with what has to leave with it (a step with its transition, a way left empty); a removal
+that would break the chart is refused and said, and the editor names the steps a removal
+took besides what was selected. A jump to a step that is gone is listed among the errors.
+Giving a step another number renames it in the jumps and conditions that name it.
+
+### Both
+
 The program being written is kept **in the browser** ([access](../docs/access.md)):
 clearing the data of the browser loses what was not transferred.
 
@@ -39,6 +67,7 @@ The top bar works the board ([ADR-0011](../docs/adr/0011-editor-and-board.md)):
 - **Run** and **Stop**; **Acknowledge** appears on a fault. Everything but Stop asks for a
   confirmation that names the board, and is refused if the board has changed since. Stop
   leaves at once, whatever the page is doing.
+- Live values are shown on the ladder only so far.
 - **Read from the board** replaces the program shown by the one the board keeps; Undo
   gives the former one back.
 - "Same as the board" or "Differs from the board" compares what would be sent with what
@@ -58,12 +87,13 @@ access of a variable, forcing, export and import of a file. Large programs get s
 
 - `src/model/`: the [project format](../docs/project-format.md) and its check;
   `condition.ts` reads the receptivities of GRAFCET.
+- `src/grafcet/`: the chart editor. Without any screen: `edit.ts` changes a chart and
+  `layout.ts` places its drawing. On screen: `view.ts`, `draw.ts`, `popover.ts`.
 - `src/compiler/`: compiles a project into a
   [program binary](../docs/program-format.md): contacts, comparisons, series, parallels,
   coils, set and reset, the standard blocks, and GRAFCET charts
-  ([ADR-0012](../docs/adr/0012-grafcet.md)). Not yet: components, STRING. **The editor
-  does not show charts yet.**
-- `src/ladder/`: the editor. Without any screen: `edit.ts` changes a network,
+  ([ADR-0012](../docs/adr/0012-grafcet.md)). Not yet: components, STRING.
+- `src/ladder/`: the editor and its ladder programs. Without any screen: `edit.ts` changes a network,
   `layout.ts` places its drawing, `zones.ts` the places a tool may go, `editor.ts` holds
   the project, the selection and the way back, `draft.ts` keeps it, `online.ts` works the
   board, `watch.ts` reads the live values. On screen: `view.ts` (the whole), `draw.ts`,
@@ -83,7 +113,7 @@ same tree, random charts with a plain evolution of their transitions, and the wi
 standard blocks is compared with that of the engine. The client and the screens are
 tested against the web API of the firmware, built the same way. The built page is driven
 in a browser without a window, with a mouse and a keyboard: a self-hold and a timer made
-there run on the engine.
+there, or a chart, run on the engine.
 
 ## Work on it
 

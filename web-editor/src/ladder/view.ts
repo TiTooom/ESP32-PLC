@@ -1,8 +1,11 @@
-// The ladder editor on screen: the project on the left, the page chosen there in the
-// middle, the errors below. A tool is chosen, then a place of a drawing, and the names are
-// typed on the element. Every text goes in as text.
+// The editor on screen: the project on the left, the page chosen there in the middle, the
+// errors below. A tool is chosen, then a place of a drawing, and the names are typed on the
+// element. Every text goes in as text. The drawing of a chart is in grafcet/view.ts.
 import type { Status } from "../api/client.ts";
 import type { Live } from "../api/live.ts";
+import type { ChartTool } from "../grafcet/edit.ts";
+import type { ChartZone } from "../grafcet/layout.ts";
+import { chartPlace, chartSection, isChartTool, kChartKeys } from "../grafcet/view.ts";
 import { networksOf } from "../model/project.ts";
 import type { ProjectError } from "../model/project_check.ts";
 import { errorText, text } from "../ui/text.ts";
@@ -11,7 +14,7 @@ import { h, update } from "./dom.ts";
 import type { Child } from "./dom.ts";
 import { drawNetwork, kMargin, paint } from "./draw.ts";
 import type { Marks, Offer } from "./draw.ts";
-import { nodeAt, pathText } from "./edit.ts";
+import { innermost, nodeAt, pathText, within } from "./edit.ts";
 import type { Node, Path } from "./edit.ts";
 import { isOutputTool } from "./editor.ts";
 import type { Editor, Tool } from "./editor.ts";
@@ -54,10 +57,6 @@ export interface EditorView {
   close(): void; // once the view is dropped
 }
 
-// True if `path` is `place` or lies in it, as the compiler writes them.
-const within = (path: string, place: string) =>
-  path === place || path.startsWith(`${place}.`) || path.startsWith(`${place}[`);
-
 // What the page of the board shows under its card.
 export interface BoardExtra {
   element: HTMLElement;
@@ -80,7 +79,7 @@ export function createEditorView(
   let language: Language = "en";
   let seen = ""; // the latest status, to draw only what changed
   let page: Page = "program";
-  let tool: Tool | null = null;
+  let tool: Tool | ChartTool | null = null;
   let blockType = editor.context.blocks[0]?.type ?? "";
   let rung: number | null = null; // whose buttons show
   let editing: string | null = null; // the place whose names are being typed
@@ -165,7 +164,8 @@ export function createEditorView(
 
   // The selected place, as one text. None for several items.
   function place(): string | null {
-    const { selection, program } = editor;
+    const { selection, program, part } = editor;
+    if (part !== null) return `${program}/${pathText(part)}`;
     return selection === null || selection.to !== undefined
       ? null
       : `${program}/${selection.network}/${pathText(selection.path)}`;
@@ -193,7 +193,7 @@ export function createEditorView(
     draw();
   }
 
-  function take(wanted: Tool | null): void {
+  function take(wanted: Tool | ChartTool | null): void {
     tool = tool === wanted ? null : wanted;
     editing = null;
     draw();
@@ -202,7 +202,7 @@ export function createEditorView(
   // Puts the tool in hand on a place, then puts it down.
   function put(network: number, zone: Zone, from?: Path): void {
     const used = tool;
-    if (used === null) return;
+    if (used === null || isChartTool(used)) return;
     const before = editor.project;
     editing = null;
     const named = editor.place(used, network, zone, blockType, from);
@@ -211,6 +211,31 @@ export function createEditorView(
     rung = null;
     if (named) open();
     else draw();
+  }
+
+  // The same on a chart.
+  function putChart(zone: ChartZone): void {
+    const used = tool;
+    if (used === null || !isChartTool(used)) return;
+    const before = editor.project;
+    editing = null;
+    const typed = editor.placeChart(used, zone);
+    if (editor.project !== before) tool = null;
+    if (typed) open();
+    else draw();
+  }
+
+  function chart(say: Words, errors: ProjectError[]): HTMLElement[] {
+    return chartSection(say, editor, errors, {
+      tool: tool !== null && isChartTool(tool) ? tool : null,
+      editing,
+      take,
+      put: putChart,
+      pick: (path) => editor.pickPart(path),
+      open,
+      close: () => shut(false),
+      remove: () => act(() => editor.remove()),
+    });
   }
 
   const iconButton = (
@@ -322,6 +347,13 @@ export function createEditorView(
         { class: "refused warning", role: "alert" },
         editor.refused === null ? "" : errorText(language, editor.refused),
       ),
+      h(
+        "span",
+        { class: "removed warning", role: "status" },
+        editor.removed.length === 0
+          ? ""
+          : say("alsoRemoved", { steps: editor.removed.join(", ") }),
+      ),
       h("span", { class: "draft warning" }, kept === null ? "" : say(kept)),
       h(
         "span",
@@ -369,11 +401,18 @@ export function createEditorView(
       const shown = page === "program" && i === program;
       const faulty = errors.some((error) => error.program === name);
       const rank = h("span", { class: "rank" }, String(i + 1));
+      const charted = project.programs[i]!.language === "grafcet";
+      const language = h(
+        "span",
+        { class: "language", title: charted ? "GRAFCET" : "Ladder" },
+        charted ? "G" : "L",
+      );
       if (!shown) {
         return h(
           "li",
           { "data-program": i, class: faulty ? "faulty" : "" },
           rank,
+          language,
           h(
             "button",
             {
@@ -393,6 +432,7 @@ export function createEditorView(
         "li",
         { "data-program": i, class: faulty ? "shown faulty" : "shown" },
         rank,
+        language,
         field("program-name", name, say("programName"), (typed) =>
           editor.renameProgram(typed.trim()),
         ),
@@ -445,7 +485,14 @@ export function createEditorView(
         iconButton("add", say("addProgram"), "add-program", () => {
           page = "program";
           rung = null;
+          tool = null;
           editor.addProgram();
+        }),
+        iconButton("addChart", say("addChart"), "add-chart", () => {
+          page = "program";
+          rung = null;
+          tool = null;
+          editor.addProgram("grafcet");
         }),
       ),
       h("ul", {}, ...project.programs.map((found, i) => listed(found.name, i))),
@@ -545,7 +592,7 @@ export function createEditorView(
     const rungs = list.map((network, i) => {
       const drawing = layout(network, kMinWidth);
       const boxes = drawing.boxes.map((box) => pathText(box.path));
-      const used = tool;
+      const used = tool !== null && !isChartTool(tool) ? tool : null;
       const offer: Offer | null =
         used === null
           ? null
@@ -671,6 +718,9 @@ export function createEditorView(
     const offered = project.variables.map((v) => v.name);
     for (let i = 0; i < context.board.inputs; i++) offered.push(`%I${i}`);
     for (let i = 0; i < context.board.outputs; i++) offered.push(`%Q${i}`);
+    for (const name of editor.places().keys()) {
+      if (/^X[0-9]+$/.test(name) && !offered.includes(name)) offered.push(name);
+    }
     return h(
       "datalist",
       { id: "plc-names" },
@@ -681,6 +731,18 @@ export function createEditorView(
   // Shows the place of an error.
   function show(error: ProjectError): void {
     const program = editor.project.programs.findIndex((p) => p.name === error.program);
+    if (editor.project.programs[program]?.language === "grafcet") {
+      page = "program";
+      editor.selectProgram(program);
+      // The innermost part or action on the way to the error.
+      const steps = error.at.match(/[A-Za-z_]+|[0-9]+/g) ?? [];
+      const way = steps.map((step) => (/^[0-9]/.test(step) ? Number(step) : step));
+      for (let length = way.length; length > 1; length--) {
+        editor.pickPart(way.slice(0, length));
+        if (editor.part !== null) return;
+      }
+      return draw();
+    }
     if (program < 0 || error.network === undefined) {
       // An error of no network is one of the variables.
       page = "variables";
@@ -700,10 +762,13 @@ export function createEditorView(
   }
 
   function errorList(say: Words, errors: ProjectError[]): HTMLElement {
-    const where = (error: ProjectError) =>
-      error.program === undefined
-        ? say("variables")
+    const where = (error: ProjectError) => {
+      if (error.program === undefined) return say("variables");
+      const program = editor.project.programs.find((p) => p.name === error.program);
+      return program?.language === "grafcet"
+        ? `${error.program}, ${chartPlace(say, program.chart, error.at)}`
         : `${error.program}, ${say("network", { number: (error.network ?? 0) + 1 })}`;
+    };
     return h(
       "section",
       { class: "errors", hidden: errors.length === 0 },
@@ -728,9 +793,10 @@ export function createEditorView(
 
   function whole(say: Words): HTMLElement {
     const errors = editor.errors();
+    const charted = editor.project.programs[editor.program]!.language === "grafcet";
     const main: Child[] =
       page === "program"
-        ? section(say, errors)
+        ? (charted ? chart : section)(say, errors)
         : page === "variables"
           ? [variables(say, editor)]
           : [];
@@ -739,7 +805,15 @@ export function createEditorView(
       {},
       h("div", { class: "head-bars" }, top(say, errors), confirmation(say)),
       tree(say, errors),
-      h("main", { class: "work", "data-key": page, hidden: page === "board" }, ...main),
+      h(
+        "main",
+        {
+          class: "work",
+          "data-key": page === "program" && charted ? "chart" : page,
+          hidden: page === "board",
+        },
+        ...main,
+      ),
       errorList(say, errors),
       names(),
     );
@@ -770,9 +844,12 @@ export function createEditorView(
     } else if (event.key === "Delete") {
       act(() => editor.remove());
     } else {
-      const found = kTools.find((entry) => entry?.[2] === letter);
-      if (!found) return;
-      take(found[0]);
+      const charted = editor.project.programs[editor.program]!.language === "grafcet";
+      const found = charted
+        ? Object.entries(kChartKeys).find(([, [, key]]) => key === letter)?.[0]
+        : kTools.find((entry) => entry?.[2] === letter)?.[0];
+      if (found === undefined) return;
+      take(found as Tool | ChartTool);
     }
     event.preventDefault();
   };
@@ -813,10 +890,3 @@ export function createEditorView(
 }
 
 const toolText = (tool: Tool): TextKey => kTools.find((entry) => entry?.[0] === tool)![1];
-
-// The box that holds a place of a network, as the compiler writes it; the innermost one.
-function innermost(boxes: string[], at: string): string {
-  return boxes
-    .filter((box) => within(at, box))
-    .reduce((best, box) => (box.length > best.length ? box : best), "");
-}

@@ -216,6 +216,32 @@ export function parseCondition(text: string): Expression | Fault {
   }
 }
 
+// The text of a condition with a name changed wherever it is read: that of a variable or a
+// step ("name"), or of a block instance ("name.pin"). The rest is left as typed.
+export function renameInCondition(
+  text: string,
+  from: string,
+  to: string,
+  instance: boolean,
+): string {
+  const wanted = from.toLowerCase();
+  kToken.lastIndex = 0;
+  let result = "";
+  let copied = 0;
+  for (let found = kToken.exec(text); found !== null; found = kToken.exec(text)) {
+    const token = found[1]!;
+    const [name, pin] = token.split(".") as [string, string?];
+    if (name.toLowerCase() !== wanted || (pin !== undefined) !== instance) continue;
+    // A keyword is no name, nor is RE or FE before a parenthesis.
+    const edge = /^(re|fe)$/i.test(token) && /^\s*\(/.test(text.slice(kToken.lastIndex));
+    if (edge || kKeywords.test(token)) continue;
+    const start = kToken.lastIndex - token.length;
+    result += text.slice(copied, start) + (pin === undefined ? to : `${to}.${pin}`);
+    copied = kToken.lastIndex;
+  }
+  return result + text.slice(copied);
+}
+
 // The names a condition reads as booleans and in comparisons, and the steps it times.
 export interface Uses {
   booleans: string[];

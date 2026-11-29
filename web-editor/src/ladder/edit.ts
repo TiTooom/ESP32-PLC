@@ -30,6 +30,17 @@ export function pathText(path: Path): string {
   );
 }
 
+// True if `path` is `place` or lies in it, as the compiler writes them.
+export const within = (path: string, place: string) =>
+  path === place || path.startsWith(`${place}.`) || path.startsWith(`${place}[`);
+
+// The box that holds a place, among those of a drawing; the innermost one, or "".
+export function innermost(boxes: string[], at: string): string {
+  return boxes
+    .filter((box) => within(at, box))
+    .reduce((best, box) => (box.length > best.length ? box : best), "");
+}
+
 export const isOutput = (path: Path) => path.length === 2 && path[0] === "outputs";
 
 const isWire = (element: Element) => element.kind === "series" && element.items.length === 0;

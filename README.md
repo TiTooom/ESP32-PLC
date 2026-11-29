@@ -5,12 +5,13 @@ browser.
 
 > Status: being written, not ready for use. The engine, the board drivers, the runtime,
 > the component system and the web interface are written and tested on a PC. The firmware
-> builds for two ESP32-S3 boards, with the web page inside: ladder editor, transfer, run
-> and stop, live values and network settings. **First trials on hardware** (before the
-> page existed): on an ESP32-S3-DevKitC-1 with nothing wired to it, a password, a program
-> upload, run and stop, live values and the reset by button worked through its access
-> point. **The page has never been served by a board.** Ethernet, joining a Wi-Fi network,
-> real inputs and outputs and the Waveshare board have not been tried. See
+> builds for two ESP32-S3 boards, with the web page inside: ladder and GRAFCET editor, run
+> and stop, transfer, live values and network settings. **First trials on hardware**
+> (before the page existed): on an ESP32-S3-DevKitC-1 with nothing wired to it, a
+> password, a program upload, run and stop, live values and the reset by button worked
+> through its access point. **The page has never been served by a board.** Ethernet,
+> joining a Wi-Fi network, real inputs and outputs and the Waveshare board have not been
+> tried. See
 > [the editor](web-editor/),
 > [the program format](docs/program-format.md),
 > [the board profiles](docs/board-profile.md),
@@ -123,14 +124,16 @@ Components: hardware given by the board (I2C, SPI, UART, pins, PWM, LED pulses, 
 counters, interrupts), declared in the board profile, one real example (SHT3x
 temperature and humidity sensor) and a template (see [components](docs/components.md)).
 
-Web interface: first password and login, ladder editor, transfer to the board, run and
-stop, reading the project back, live values on the drawing, network settings, automatic
-start and password change, in English and French (see [the editor](web-editor/)).
+Web interface: first password and login, ladder and GRAFCET editor, transfer to the
+board, run and stop, reading the project back, live values on the ladder, network
+settings, automatic start and password change, in English and French (see
+[the editor](web-editor/)).
 
-GRAFCET: charts are part of the [project format](docs/project-format.md#grafcet) and the
-compiler runs them on the engine, tested on a PC. **The editor cannot draw them yet.**
+GRAFCET: charts are drawn in the editor, next to ladder programs
+([project format](docs/project-format.md#grafcet)), and compiled for the same engine.
+Tested on a PC; their live view is still to be written.
 
-Not implemented yet: the GRAFCET editor, code blocks, components in the editor, forcing,
+Not implemented yet: live view of GRAFCET, code blocks, components in the editor, forcing,
 network values, OPC UA, Modbus.
 
 ### Scan cycle
@@ -240,7 +243,7 @@ outputs in their safe state. This restart is planned, not yet tested.
 |---|---|
 | [firmware/](firmware/) | PLC engine and drivers (PlatformIO) |
 | [board-profiles/](board-profiles/) | One profile per board |
-| [web-editor/](web-editor/) | Web interface: ladder editor (GRAFCET later) |
+| [web-editor/](web-editor/) | Web interface: ladder and GRAFCET editor |
 | [tests/](tests/) | Host tests |
 | [docs/](docs/) | Architecture decisions and formats |
 
@@ -290,7 +293,7 @@ python firmware/scripts/board_profile.py
    Ethernet and Wi-Fi station to be tried.
 4. Web ladder editor and live view. Written and tested on a PC: editor, transfer, run
    and stop, live values, settings. To be tried on a board.
-5. GRAFCET. Model and compiler written and tested on a PC; editor and live view to do.
+5. GRAFCET. Model, compiler and editor written and tested on a PC; live view to do.
 6. Code blocks.
 7. Network protocols: OPC UA, Modbus, TCP text client.
 8. Other ESP32 chips and first release.

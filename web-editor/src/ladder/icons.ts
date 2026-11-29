@@ -1,9 +1,12 @@
 // The small drawings on the buttons of the editor.
+import type { ChartTool } from "../grafcet/edit.ts";
 import { svg } from "./dom.ts";
 import type { Tool } from "./editor.ts";
 
 export type Icon =
   | Tool
+  | ChartTool
+  | "addChart"
   | "undo"
   | "redo"
   | "delete"
@@ -42,6 +45,12 @@ const kIcons: Record<Icon, [path: string, letters?: string]> = {
   run: ["M8 5 L19 12 L8 19 Z"],
   stop: ["M6 6 H18 V18 H6 Z"],
   acknowledge: ["M5 13 L10 18 L19 6"],
+  step: ["M12 1 V6 M6 6 H18 V18 H6 Z M12 18 V23"],
+  choice: ["M12 2 V7 M5 7 H19 M5 7 V22 M19 7 V22 M2 15 H8 M16 15 H22"],
+  parallel: ["M12 2 V6 M2 6 H22 M2 10 H22 M6 10 V22 M18 10 V22"],
+  jump: ["M12 3 V19 M6 13 L12 20 L18 13"],
+  action: ["M1 12 H6 M6 6 H23 V18 H6 Z M10 12 H19"],
+  addChart: ["M4 3 H14 V13 H4 Z M9 13 V20 M17 13 V23 M12 18 H22"],
 };
 
 export function icon(name: Icon): SVGElement {

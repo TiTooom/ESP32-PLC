@@ -29,7 +29,8 @@ export interface Placed {
   at: string;
 }
 
-// The steps and transitions that a chart of a checked project stands for.
+// The steps and transitions that a chart stands for. Those of a chart out of order, as the
+// editor may hold one, are listed too: only a checked chart gives links that mean something.
 export function flatten(chart: Part[]): { steps: Placed[]; links: Link[] } {
   const steps: Placed[] = [];
   const links: Link[] = [];
@@ -64,7 +65,8 @@ export function flatten(chart: Part[]): { steps: Placed[]; links: Link[] } {
         case "parallel": {
           const ends = part.branches.flatMap((branch, j) => {
             // Every branch begins with a step: the transition before enters them all.
-            lead(open, (branch[0] as Step).number);
+            const head = branch[0];
+            if (head?.kind === "step") lead(open, head.number);
             return walk(branch, `${place}.branches[${j}]`, [], []).from;
           });
           [from, open] = [ends, []];

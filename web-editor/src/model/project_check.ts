@@ -18,7 +18,7 @@ import {
   kProjectFormat,
   parseAddress,
 } from "./project.ts";
-import type { Project, VariableType } from "./project.ts";
+import type { Part, Project, VariableType } from "./project.ts";
 
 // Translated by the editor.
 export type ErrorCode =
@@ -53,6 +53,8 @@ export type ErrorCode =
   | "badInitialStep"
   | "conflictingAction"
   | "badCondition"
+  // Of the editor.
+  | "cannotRemove"
   // From the compiler.
   | "noSuchPoint"
   | "notSupported"
@@ -172,15 +174,16 @@ class Check {
   private readonly numbers = new Set<number>(); // of the steps of every chart
   private readonly numbered = new Set<number>(); // those already checked
   private readonly instances = new Set<string>();
-  private readonly shapeOnly: boolean;
+  // The only codes to report, or null for all.
+  private readonly kept: ReadonlySet<ErrorCode> | null;
 
-  constructor(shapeOnly = false) {
-    this.shapeOnly = shapeOnly;
+  constructor(kept: ReadonlySet<ErrorCode> | null = null) {
+    this.kept = kept;
   }
 
   fail(code: ErrorCode, at: string, detail?: string): void {
     // The others must not fill the list.
-    if (this.shapeOnly && !kShape.has(code)) return;
+    if (this.kept !== null && !this.kept.has(code)) return;
     if (this.errors.length >= kMaxErrors) return;
     const error: ProjectError = { code, at };
     if (this.program !== undefined) error.program = this.program;
@@ -396,7 +399,7 @@ class Check {
     this.program = undefined;
   }
 
-  private checkChart(value: unknown[]): void {
+  checkChart(value: unknown[]): void {
     const chart: Chart = {
       steps: new Map(),
       jumps: [],
@@ -565,6 +568,8 @@ class Check {
       this.fail("tooMany", at);
       return;
     }
+    // Reading the text costs: not done when nothing it could find is wanted.
+    if (this.kept !== null && !this.kept.has("badCondition")) return;
     const tree = parseCondition(value);
     if (isFault(tree)) {
       this.fail("badCondition", at, tree.at);
@@ -716,7 +721,7 @@ class Check {
 
   // A value that no operand can be.
   private wrongOperand(at: string): void {
-    this.fail(this.shapeOnly ? "badShape" : "badOperand", at);
+    this.fail(this.kept === kShape ? "badShape" : "badOperand", at);
   }
 
   private operand(value: unknown, at: string): void {
@@ -819,9 +824,28 @@ export function checkProject(value: unknown): CheckResult {
 // The errors that keep an editor from holding a value as a project. None for a project
 // still being written.
 export function checkShape(value: unknown): ProjectError[] {
-  const check = new Check(true);
+  const check = new Check(kShape);
   check.root(value);
   return check.errors;
+}
+
+// What is wrong in the order of a chart: where its parts stand, its initial step and where
+// its jumps lead.
+const kOrder: ReadonlySet<ErrorCode> = new Set([
+  "badSequence",
+  "badShape",
+  "tooDeep",
+  "tooMany",
+  "badInitialStep",
+  "badJump",
+  "unknownStep",
+]);
+
+// The faults of order of a chart, whatever its names and conditions.
+export function chartFaults(chart: Part[]): ErrorCode[] {
+  const check = new Check(kOrder);
+  check.checkChart(chart);
+  return check.errors.map((error) => error.code);
 }
 
 export function parseProject(text: string): CheckResult {
