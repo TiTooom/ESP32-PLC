@@ -1,8 +1,15 @@
 // What the live view asks the board about a program, and what the answers mean on its
 // drawing. The pins of blocks are not in the memory of the board: they are not watched.
 import type { CompileResult } from "../compiler/compile.ts";
-import { networksOf, parseAddress } from "../model/project.ts";
-import type { Element, Operand, Program, Variable } from "../model/project.ts";
+import { chartOperands } from "../grafcet/watch.ts";
+import { parseAddress } from "../model/project.ts";
+import type {
+  Comparison,
+  Element,
+  Operand,
+  Program,
+  Variable,
+} from "../model/project.ts";
 import type { Node } from "./edit.ts";
 
 const kMaxWatched = 64; // by the board
@@ -36,11 +43,14 @@ export function watched(program: Program, places: CompileResult["places"]): Watc
     else if (element.kind === "series") element.items.forEach(walk);
     else element.branches.forEach(walk);
   };
-  for (const network of networksOf(program)) {
-    walk(network.logic);
-    for (const output of network.outputs) {
-      if (output.when !== undefined) walk(output.when);
-      note(output.target);
+  if (program.language === "grafcet") chartOperands(program.chart).forEach(note);
+  else {
+    for (const network of program.networks) {
+      walk(network.logic);
+      for (const output of network.outputs) {
+        if (output.when !== undefined) walk(output.when);
+        note(output.target);
+      }
     }
   }
   return { operands: [...found.keys()], addresses: [...found.values()], truncated };
@@ -62,8 +72,9 @@ export function reading(
   operands.forEach((operand, i) => {
     const value = values[i];
     if (value === undefined) return;
-    const point = /^%(i|q)\d/.test(operand);
-    const type = types.get(operand) ?? (point ? "BOOL" : "INT");
+    // An input or output of the board, or a step, is a boolean without being declared.
+    const bit = /^(%(i|q)|x)\d+$/.test(operand);
+    const type = types.get(operand) ?? (bit ? "BOOL" : "INT");
     known.set(
       operand,
       type === "BOOL" ? value !== 0 : type === "REAL" ? asReal(value) : value,
@@ -71,6 +82,22 @@ export function reading(
   });
   return (operand) =>
     typeof operand === "string" ? known.get(operand.toLowerCase()) : operand;
+}
+
+// A comparison as the board makes it. A fraction on either side makes it one of REAL
+// values, which have 32 bits: a constant is rounded to them too.
+export function compared(op: Comparison, left: number, right: number): boolean {
+  const real = !Number.isInteger(left) || !Number.isInteger(right);
+  const [a, b] = real ? [Math.fround(left), Math.fround(right)] : [left, right];
+  const results = {
+    "=": a === b,
+    "<>": a !== b,
+    "<": a < b,
+    "<=": a <= b,
+    ">": a > b,
+    ">=": a >= b,
+  };
+  return results[op];
 }
 
 // True if a node is known to let the power through, or its coil's target to be true.
@@ -84,16 +111,7 @@ export function powered(node: Node, read: Reading): boolean {
       const left = read(node.left);
       const right = read(node.right);
       if (left === undefined || right === undefined) return false;
-      const [a, b] = [Number(left), Number(right)];
-      const holds = {
-        "=": a === b,
-        "<>": a !== b,
-        "<": a < b,
-        "<=": a <= b,
-        ">": a > b,
-        ">=": a >= b,
-      };
-      return holds[node.op];
+      return compared(node.op, Number(left), Number(right));
     }
     case "coil":
     case "set":

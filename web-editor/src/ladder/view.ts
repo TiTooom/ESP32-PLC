@@ -6,6 +6,7 @@ import type { Live } from "../api/live.ts";
 import type { ChartTool } from "../grafcet/edit.ts";
 import type { ChartZone } from "../grafcet/layout.ts";
 import { chartPlace, chartSection, isChartTool, kChartKeys } from "../grafcet/view.ts";
+import { paintChart } from "../grafcet/watch.ts";
 import { networksOf } from "../model/project.ts";
 import type { ProjectError } from "../model/project_check.ts";
 import { errorText, text } from "../ui/text.ts";
@@ -132,7 +133,9 @@ export function createEditorView(
       values !== null && asked !== null && values.length === asked.operands.length
         ? reading(editor.project.variables, asked.operands, values)
         : null;
-    const networks = networksOf(editor.project.programs[editor.program]!);
+    const program = editor.project.programs[editor.program]!;
+    if (program.language === "grafcet") return paintChart(element, program.chart, read);
+    const { networks } = program;
     for (const rung of element.querySelectorAll<HTMLElement>("[data-network]")) {
       const network = networks[Number(rung.dataset.network)];
       if (network === undefined) continue;

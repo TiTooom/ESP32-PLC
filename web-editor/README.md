@@ -67,13 +67,20 @@ The top bar works the board ([ADR-0011](../docs/adr/0011-editor-and-board.md)):
 - **Run** and **Stop**; **Acknowledge** appears on a fault. Everything but Stop asks for a
   confirmation that names the board, and is refused if the board has changed since. Stop
   leaves at once, whatever the page is doing.
-- Live values are shown on the ladder only so far.
 - **Read from the board** replaces the program shown by the one the board keeps; Undo
   gives the former one back.
 - "Same as the board" or "Differs from the board" compares what would be sent with what
   runs. Only on the same program are the **live values** shown: what lets the power
   through is lit (the value of the element, whether the power reaches it or not), and the
   values of comparisons and block pins wired to variables are written.
+- On a **chart**, the active steps are lit, a transition whose steps are all active is
+  marked, its bar is lit while the condition is true, and an action is lit while its step
+  is active and its target holds what it writes (never for what a deactivation does, nor
+  while its condition is false). A condition that hangs on a time or on an edge is not
+  lit: the board does not give them. The board watches 64 values: the steps of a chart
+  come first, and a step beyond them is dimmed.
+- After a stop, the drawing goes on showing the values the run ended with; the state of
+  the board, at the top, says that nothing runs.
 
 The page of the board holds its state and warnings, the network settings, the automatic
 start (confirmed) and the change of password. Leaving it, by a logout or an end of the
@@ -87,8 +94,9 @@ access of a variable, forcing, export and import of a file. Large programs get s
 
 - `src/model/`: the [project format](../docs/project-format.md) and its check;
   `condition.ts` reads the receptivities of GRAFCET.
-- `src/grafcet/`: the chart editor. Without any screen: `edit.ts` changes a chart and
-  `layout.ts` places its drawing. On screen: `view.ts`, `draw.ts`, `popover.ts`.
+- `src/grafcet/`: the chart editor. Without any screen: `edit.ts` changes a chart,
+  `layout.ts` places its drawing and `watch.ts` reads the live values. On screen:
+  `view.ts`, `draw.ts`, `popover.ts`.
 - `src/compiler/`: compiles a project into a
   [program binary](../docs/program-format.md): contacts, comparisons, series, parallels,
   coils, set and reset, the standard blocks, and GRAFCET charts

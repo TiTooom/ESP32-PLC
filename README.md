@@ -125,16 +125,16 @@ counters, interrupts), declared in the board profile, one real example (SHT3x
 temperature and humidity sensor) and a template (see [components](docs/components.md)).
 
 Web interface: first password and login, ladder and GRAFCET editor, transfer to the
-board, run and stop, reading the project back, live values on the ladder, network
+board, run and stop, reading the project back, live values on the drawing, network
 settings, automatic start and password change, in English and French (see
 [the editor](web-editor/)).
 
 GRAFCET: charts are drawn in the editor, next to ladder programs
-([project format](docs/project-format.md#grafcet)), and compiled for the same engine.
-Tested on a PC; their live view is still to be written.
+([project format](docs/project-format.md#grafcet)), compiled for the same engine, and
+watched in the page, with their active steps. Tested on a PC, **not tried on a board**.
 
-Not implemented yet: live view of GRAFCET, code blocks, components in the editor, forcing,
-network values, OPC UA, Modbus.
+Not implemented yet: code blocks, components in the editor, forcing, network values,
+OPC UA, Modbus.
 
 ### Scan cycle
 
@@ -293,7 +293,7 @@ python firmware/scripts/board_profile.py
    Ethernet and Wi-Fi station to be tried.
 4. Web ladder editor and live view. Written and tested on a PC: editor, transfer, run
    and stop, live values, settings. To be tried on a board.
-5. GRAFCET. Model, compiler and editor written and tested on a PC; live view to do.
+5. GRAFCET: editor and live view. Written and tested on a PC. To be tried on a board.
 6. Code blocks.
 7. Network protocols: OPC UA, Modbus, TCP text client.
 8. Other ESP32 chips and first release.

@@ -575,6 +575,31 @@ footer {
   fill-opacity: 0.18;
 }
 
+/* A transition whose steps are active, then what is true as read from the board. */
+.sheet .box.enabled line.bar {
+  stroke: var(--accent);
+  stroke-width: 7;
+}
+
+.sheet .box.lit.enabled line.bar {
+  stroke: var(--live);
+}
+
+/* The link through a transition is no sign of its condition. */
+.sheet .box.part-transition.lit line.wire {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.sheet .box.unknown {
+  opacity: 0.45;
+}
+
+.sheet .box.part-step.lit rect.symbol {
+  fill: var(--live);
+  fill-opacity: 0.4;
+}
+
 .top .live-on {
   color: var(--live);
 }
